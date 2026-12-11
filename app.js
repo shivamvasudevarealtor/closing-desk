@@ -23,7 +23,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.6.0";
+  var APP_VERSION = "2.7.0";
   var DEFAULT_SETTINGS = { listingsGoal: 20, buyersGoal: 30, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -32,7 +32,7 @@
     user: null, offline: false, live: false, lastLoad: 0, pend: {}, setup: false,
     pendingRestore: null, restoring: null, restoreError: "",
     tab: "today", sheetId: null, loaded: false, connectNote: false,
-    f: { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", limit: 60 },
+    f: { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 },
     selecting: false, selected: new Set(), showAllDue: false, confirmSpread: false,
     pipeMore: {}, pipe: "buyer"
   };
@@ -163,6 +163,12 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.7.0", date: "2026-12-10", title: "Email: ready count, setup steps, quick groups", items: [
+      "Email tab: a Ready to email card shows how many people can get your next email, and the setup steps still left.",
+      "Home: a Ready to email line under the three tiles. Tap it to open Email.",
+      "Clients, Everyone: quick buttons for Past clients, SOI and Contacted me (Meta Ads, open house, Marketplace, referral). Tap again to clear.",
+      "Every contact with an email now has email consent recorded, as you confirmed. Unsubscribes and the brokerage sign-off work as before."
+    ] },
     { v: "2.6.0", date: "2026-11-24", title: "Ideas: ways to prospect for investors and estate buyers", items: [
       "Tasks, Ideas tab: a new Prospecting ideas card at the top, with 20 ways to find investors and estate buyers.",
       "Pick Investors, Estate buyers or Both. Tap an idea to see how to do it.",
@@ -812,9 +818,18 @@
   }
 
   /* ---------- Lists ---------- */
+  /* Quick groups (v2.7): one tap to find past clients, your SOI, or people who contacted you first. */
+  var INBOUND = ["Meta Ads", "Open house", "Facebook Marketplace", "Referral"];
+  var GROUPS = [
+    ["client", "Past clients", function (c) { return c.rel === "Client" || c.stage === "Closed" || c.stage === "Past client" || c.consent === "client"; }],
+    ["soi", "SOI", function (c) { return c.rel === "SOI"; }],
+    ["inbound", "Contacted me", function (c) { return INBOUND.indexOf(c.source) >= 0; }]
+  ];
+  function inGroup(c, g) { var x = GROUPS.filter(function (y) { return y[0] === g; })[0]; return !x || x[2](c); }
   function filtered() {
     var f = S.f, q = f.q.trim().toLowerCase(), qd = q.replace(/\D/g, "");
     return all().filter(function (c) {
+      if (f.group && !inGroup(c, f.group)) return false;
       if (f.prov && c.province !== f.prov) return false;
       if (f.temp && c.temp !== f.temp) return false;
       if (f.stage && stageLabel(c) !== f.stage) return false;
@@ -842,7 +857,7 @@
     if (listsShellFor !== "on" || !$("#listResults")) {
       var provs = PROVS.filter(function (p) { return all().some(function (c) { return c.province === p; }); });
       var srcs = Array.from(new Set(all().map(function (c) { return c.source; }).filter(Boolean))).sort();
-      $("#view").innerHTML = clientsSeg("lists") + '<div class="filters"><input class="field wide" id="fq" type="search" placeholder="Search name, phone, email, tag" value="' + esc(S.f.q) + '" aria-label="Search">' +
+      $("#view").innerHTML = clientsSeg("lists") + '<div class="chips" role="group" aria-label="Quick groups" style="margin:4px 0 8px">' + GROUPS.map(function (g) { return '<button class="chip" type="button" data-act="fgroup" data-v="' + g[0] + '" aria-pressed="' + (S.f.group === g[0] ? "true" : "false") + '">' + esc(g[1]) + ' <span class="num">' + all().filter(g[2]).length + "</span></button>"; }).join("") + "</div>" + '<div class="filters"><input class="field wide" id="fq" type="search" placeholder="Search name, phone, email, tag" value="' + esc(S.f.q) + '" aria-label="Search">' +
         '<select class="field" id="fprov" aria-label="Province">' + opt(provs, S.f.prov, "All provinces") + '</select><select class="field" id="ftemp" aria-label="Temperature">' + opt(TEMPS, S.f.temp, "Any temperature") + "</select>" +
         '<select class="field" id="fstage" aria-label="Stage">' + opt(ALL_STAGES, S.f.stage, "Any stage") + '</select><select class="field" id="fkind" aria-label="Type">' + opt(KINDS, S.f.kind, "Any type") + "</select>" +
         '<select class="field" id="fsource" aria-label="Source">' + opt(srcs, S.f.source, "Any source") + '</select><select class="field" id="fconsent" aria-label="Email consent"><option value="">Any email consent</option><option value="none"' + (S.f.consent === "none" ? " selected" : "") + '>No consent recorded</option><option value="yes"' + (S.f.consent === "yes" ? " selected" : "") + '>Has consent</option></select><input class="field" id="ftag" type="text" placeholder="Tag contains" value="' + esc(S.f.tag) + '" aria-label="Tag contains">' +
@@ -1114,7 +1129,7 @@
   window.CDApp = { osStats: osStats, osText: osText, S: S, $: $, esc: esc, toast: toast, today: today, addDays: addDays, fdate: fdate, nm: nm, greetName: greetName, all: all, opt: opt, chips: chips,
     TEMPS: TEMPS, KINDS: KINDS, PROVS: PROVS, ALL_STAGES: ALL_STAGES, stageLabel: stageLabel, save: save, saveMany: saveMany, saveSettings: saveSettings, patchNow: patchNow,
     render: scheduleRender, closeSheet: closeSheet, openSheet: function (id) { openSheet(id); }, addContact: addContact,
-    normPhone: normPhone, fphone: fphone, slug: slug, PROV_TAG: PROV_TAG, SOURCES: SOURCES, BTYPES: BTYPES, BTIMES: BTIMES, BPRE: BPRE, money: money, budgetText: budgetText, openLists: function (f) { S.f = Object.assign({ q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", limit: 60 }, f || {}); setTab("lists"); } };
+    normPhone: normPhone, fphone: fphone, slug: slug, PROV_TAG: PROV_TAG, SOURCES: SOURCES, BTYPES: BTYPES, BTIMES: BTIMES, BPRE: BPRE, money: money, budgetText: budgetText, openLists: function (f) { S.f = Object.assign({ q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 }, f || {}); setTab("lists"); } };
 
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
@@ -1158,7 +1173,8 @@
     else if (a === "actcontact") saveActContact();
     else if (a === "showall") { S.showAllDue = true; render(); }
     else if (a === "pipemore") { S.pipeMore[el.dataset.stage] = (S.pipeMore[el.dataset.stage] || 25) + 25; render(); }
-    else if (a === "clearf") { S.f = { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", limit: 60 }; listsShellFor = ""; render(); }
+    else if (a === "clearf") { S.f = { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 }; listsShellFor = ""; render(); }
+    else if (a === "fgroup") { S.f.group = S.f.group === el.dataset.v ? "" : el.dataset.v; S.f.limit = 60; listsShellFor = ""; render(); }
     else if (a === "selmode") { S.selecting = !S.selecting; if (!S.selecting) S.selected.clear(); $("#bulkHost").dataset.n = ""; render(); }
     else if (a === "selall") { filtered().forEach(function (c) { S.selected.add(c.id); }); $("#bulkHost").dataset.n = ""; render(); }
     else if (a === "selnone") { S.selected.clear(); $("#bulkHost").dataset.n = ""; render(); }

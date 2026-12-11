@@ -33,6 +33,11 @@ html[data-theme="light"] .hm-ib .ic-moon { display: block; }
 
 /* day at a glance */
 .hm-glance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.hm-ready { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); color: var(--text); font-size: 14px; min-width: 0; }
+.hm-ready .hm-gi { width: 26px; height: 26px; margin-bottom: 0; flex: none; background: var(--accent-soft); color: var(--accent); }
+.hm-ready b { font-weight: 600; }
+.hm-ready-go { margin-left: auto; display: inline-flex; width: 18px; height: 18px; color: var(--muted); }
+.hm-ready-go svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .hm-g { display: flex; flex-direction: column; gap: 2px; padding: 14px 14px 13px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); min-width: 0; transition: border-color .15s, transform .1s; }
 .hm-g:hover { border-color: var(--line2); }
 .hm-g:active { transform: scale(.98); }

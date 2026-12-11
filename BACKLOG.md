@@ -17,6 +17,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-010 | Home: Pillars first, a compact Today, Reach directly under Today, the rest after | Realtor OS / Home | P0 | v2.5 | Review |
 | PLN-011 | Vacation week: study cut to one hour a day for Nov 25 to 29 | Realtor OS / Vacation week | P1 | v2.5.1 | Review |
 | PLN-012 | Ideas tab: a Prospecting ideas card (20 ways to find investors and estate buyers) | Realtor OS / Tasks | P0 | v2.6 | Review |
+| PLN-013 | Email: Ready to email count (Email tab and Home), setup steps, quick groups in Clients (Past clients, SOI, Contacted me) | Realtor OS / Email, Home, Clients | P0 | v2.7 | Review |
 
 ## PLN-001: Vacation week plan workspace
 
@@ -256,3 +257,13 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 
 **Not verified:** the live site after deploy; a real iPhone or Galaxy Tab. Reopen the app once to load cache `realtor-os-v27`.
 
+## PLN-013: Email ready count, setup steps, quick groups
+
+**Why:** Mass email could not reach anyone: no consent was recorded and Gmail was not connected. Shivam confirmed on Dec 10, 2026 that every contact with an email has given consent.
+
+**Acceptance criteria**
+1. Email tab shows "Ready to email: X people" using the same rule as sending (consent valid, real address, not unsubscribed, bounced or Dead). People emailed recently are counted as waiting.
+2. Until Client ID, name and address, unsubscribe test and Gmail are all done, the Email tab lists the steps left.
+3. Home shows a "Ready to email" line under the three tiles, linking to Email. The count comes from `osstats.js` (`CDStats.mailable`), which the Email tab also uses for consent.
+4. Clients > Everyone has Past clients, SOI and Contacted me buttons with counts. Tapping one filters, tapping again clears.
+5. CASL rules unchanged: consent required, unsubscribes honoured, sign-off and mailing address in every email.

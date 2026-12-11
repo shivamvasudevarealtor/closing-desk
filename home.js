@@ -165,6 +165,13 @@
       h("span", { class: "hm-gi", html: IC.people }), h("span", { class: "hm-gn tn", text: n(S.dueN) }), h("span", { class: "hm-gl", text: S.dueN === 1 ? "person to reach" : "people to reach" })
     ]);
     [t1, t2, t3].forEach(function (t) { els.glance.appendChild(t); });
+    /* v2.7: how many people can get your next mass email (same rule as the Email tab). */
+    if (S.stats && typeof S.stats.readyEmail === "number") {
+      var r = S.stats.readyEmail;
+      els.glance.appendChild(h("a", { class: "hm-ready", href: "index.html#email" }, [
+        h("span", { class: "hm-gi", html: IC.mail }), h("span", { text: "Ready to email: " }), h("b", { class: "tn", text: n(r) + (r === 1 ? " person" : " people") }), h("span", { class: "hm-ready-go", html: IC.go })
+      ]));
+    }
   }
   function renderNext(M) {
     var x = pickNext(M);

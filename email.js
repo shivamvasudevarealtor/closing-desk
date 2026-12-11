@@ -66,6 +66,7 @@
   /* ---------- who is allowed ---------- */
   var EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]{2,}$/;
   function consentOk(c, td) {
+    if (window.CDStats && window.CDStats.consentOk) return window.CDStats.consentOk(c, td);
     if (c.consent === "express") return "ok";
     if ((c.consent === "client" || c.consent === "inquiry") && /^\d{4}-\d\d-\d\d$/.test(c.consentAt || "")) return A.addDays(c.consentAt, c.consent === "client" ? 730 : 182) >= td ? "ok" : "expired";
     return "none";
@@ -393,10 +394,27 @@
       '<button class="btn small" type="button" data-act="mail-settings" style="align-self:flex-start">Email settings</button></div>';
     h += '<div class="card stack" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2>Sent in the last 24 hours</h2><strong class="num">' + n + " of " + eff + '</strong></div><div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="note">' + (priorDays(cfg) < RAMP.length ? "Warm-up day " + (priorDays(cfg) + 1) + " of " + RAMP.length + ": the limit grows each day you send. " : "") + "Gmail allows about " + GMAIL_LIMIT[cfg.account] + " a day for everything you send, so this app stays well under it.</div></div>";
+    h += readyCard(cfg);
     h += campaignCard(cfg, camp);
     h += attentionCard(cfg, camp);
     if ((cfg.hist || []).length) h += '<div class="card stack" style="margin-top:12px"><h2>Past campaigns</h2>' + cfg.hist.map(function (x) { return '<div class="mrow"><span>' + esc(x.name) + '<br><span class="muted">' + esc(A.fdate(ymd(x.at))) + (x.how === "stopped" ? ", stopped" : "") + '</span></span><span class="num">' + x.sent + " sent</span></div>"; }).join("") + "</div>";
     $("#view").innerHTML = h; updateLive();
+  }
+  /* "Ready to email: X people" plus the setup steps until everything is in place (v2.7). */
+  function readyCard(cfg) {
+    var aud = audience({}, ""), r = aud.ok.length, wait = aud.skip.recent || 0;
+    var steps = [
+      [!!cfg.clientId, "Add your Google Client ID", "Made once in Google Cloud. Paste it in Email settings."],
+      [!!cfg.senderName.trim() && !!cfg.address.trim(), "Add your name and mailing address", "The law needs both in every email. Email settings."],
+      [M.unsubOk === true, "Test the unsubscribe link", "Email settings > Test unsubscribe link. It must say Working."],
+      [!!Mail.token(), "Connect Gmail", "Google says the app is not verified. That is expected: Advanced > Go to Realtor OS."]
+    ], left = steps.filter(function (x) { return !x[0]; }).length;
+    var h = '<div class="card stack" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2>Ready to email</h2><strong class="num">' + r + (r === 1 ? " person" : " people") + "</strong></div>" +
+      '<div class="note">People with consent, a working address and no unsubscribe.' + (wait ? " " + wait + " more were emailed recently and wait their turn." : "") + "</div>";
+    if (left) h += '<div class="sec-lbl">Set up email: ' + (steps.length - left) + " of " + steps.length + " done</div>" +
+      steps.map(function (x, i) { return '<div class="chk ' + (x[0] ? "ok" : "no") + '"><b>' + (x[0] ? "&#10003;" : String(i + 1)) + "</b><span>" + esc(x[1]) + (x[0] ? "" : '<br><span class="muted">' + esc(x[2]) + "</span>") + "</span></div>"; }).join("") +
+      '<button class="btn small" type="button" data-act="mail-settings" style="align-self:flex-start">Open Email settings</button>';
+    return h + "</div>";
   }
   function campaignCard(cfg, camp) {
     var h = '<div class="card stack" style="margin-top:12px">';

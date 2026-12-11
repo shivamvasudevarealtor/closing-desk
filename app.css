@@ -447,4 +447,3 @@ button, a.lnk, .btn { transition: background-color .15s, border-color .15s, tran
 .cu-go, .cu-out { display: flex; gap: 8px; flex-wrap: wrap; }
 .cu-go .btn, .cu-out .btn { flex: 1 1 auto; min-height: 40px; }
 .cu-kind { gap: 6px; }
-.cu-pace .bar { margin: 4px 0; }

@@ -19,6 +19,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-012 | Ideas tab: a Prospecting ideas card (20 ways to find investors and estate buyers) | Realtor OS / Tasks | P0 | v2.6 | Review |
 | PLN-013 | Email: Ready to email count (Email tab and Home), setup steps, quick groups in Clients (Past clients, SOI, Contacted me) | Realtor OS / Email, Home, Clients | P0 | v2.7 | Review |
 | PLN-014 | Catch up view for overdue follow-ups: one-tap reach and outcomes, type chips, Spread these out with preview, Dec 31 pace card | Realtor OS / Clients | P0 | v2.8 | Review |
+| PLN-015 | Catch up: remove the Dec 31 goal card and pace; Spread these out uses only the number a day he picks (default 17) | Realtor OS / Clients | P1 | v2.8.1 | Review |
 
 ## PLN-001: Vacation week plan workspace
 
@@ -276,3 +277,10 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 - Buyer, Seller, Investor chips set the type with the same rules as the action sheet.
 - Spread these out: pick a number a day (default is the pace to clear the list by Dec 31), see a day by day preview, Save changes only `next`, Mon to Sat, skipping Dec 25 and 26, hottest first. No log entry is added or trimmed.
 - Dec 31 card: reached of total, working days left, pace to reach everyone and to clear what is due.
+
+## PLN-015: Catch up without a Dec 31 deadline
+
+**Why:** Shivam said on Dec 11, 2026 that the follow-ups don't need clearing by Dec 31.
+
+- No Dec 31 card, pace or warning in Catch up or Spread these out.
+- Spread these out defaults to 17 a day (or the last number he used) and shows the day by day plan and its last day.

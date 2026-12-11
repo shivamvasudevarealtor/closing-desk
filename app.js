@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.8.0";
+  var APP_VERSION = "2.8.1";
   var DEFAULT_SETTINGS = { listingsGoal: 20, buyersGoal: 30, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,9 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.8.1", date: "2026-12-11", title: "Catch up without a Dec 31 deadline", items: [
+      "Catch up no longer shows a Dec 31 goal or pace. Spread these out just uses the number a day you pick (17 to start)."
+    ] },
     { v: "2.8.0", date: "2026-12-11", title: "Catch up on overdue follow-ups", items: [
       "Clients has a new Catch up view: everyone due or late in one list, hottest and most recently due first.",
       "Each person has Call, WhatsApp and Email buttons, then Talked, Messaged, No answer or Later to set the next date.",
@@ -706,10 +709,9 @@
   function clientsSeg(cur) {
     return '<div class="clseg" role="group" aria-label="Clients view"><button type="button" data-act="gotab" data-v="today" aria-pressed="' + (cur === "today") + '">Due today</button><button type="button" data-act="gotab" data-v="catchup" aria-pressed="' + (cur === "catchup") + '">Catch up</button><button type="button" data-act="gotab" data-v="lists" aria-pressed="' + (cur === "lists") + '">Everyone</button></div>';
   }
-  /* ---------- Catch up (v2.8): work through everyone due or overdue, spread the backlog, watch the Dec 31 pace ---------- */
-  var GOAL_DATE = "2026-12-31", CU_STEP = 30;
+  /* ---------- Catch up (v2.8): work through everyone due or overdue, spread the backlog ---------- */
+  var CU_STEP = 30, CU_PER = 17;
   function isWorkday(ymd) { var p = ymd.split("-").map(Number), wd = new Date(p[0], p[1] - 1, p[2]).getDay(), md = ymd.slice(5); return wd !== 0 && md !== "12-25" && md !== "12-26"; }
-  function workdays(from, to) { var out = [], d = from; while (d <= to) { if (isWorkday(d)) out.push(d); d = addDays(d, 1); } return out; }
   function nextWorkdays(from, n) { var out = [], d = from; while (out.length < n) { if (isWorkday(d)) out.push(d); d = addDays(d, 1); } return out; }
   /* Hottest first, then the most recently due. */
   function catchupList() {
@@ -719,10 +721,6 @@
       return x - y || (b.next || "").localeCompare(a.next || "") || nm(a).localeCompare(nm(b));
     });
   }
-  function paceInfo() {
-    var t = today(), s = window.CDStats.compute(all(), t), days = workdays(t, GOAL_DATE).length, over = catchupList().length;
-    return { reached: s.reached, total: s.contacts, left: s.left, days: days, overdue: over, paceAll: days ? Math.ceil(s.left / days) : s.left, paceDue: days ? Math.ceil(over / days) : over };
-  }
   function cuRow(c) {
     var ph = String(c.phone || "").replace(/[^\d+]/g, ""), late = c.next < today();
     var kinds = KINDS.map(function (k) { return '<button class="chip" type="button" data-act="cukind" data-id="' + esc(c.id) + '" data-v="' + k + '" aria-pressed="' + (c.kind === k ? "true" : "false") + '">' + capw(k) + "</button>"; }).join("");
@@ -731,16 +729,9 @@
       '<div class="cu-out"><button class="btn small primary" type="button" data-act="talked" data-id="' + esc(c.id) + '">Talked</button><button class="btn small" type="button" data-act="messaged" data-id="' + esc(c.id) + '">Messaged</button><button class="btn small" type="button" data-act="noanswer" data-id="' + esc(c.id) + '">No answer</button><button class="btn small" type="button" data-act="later" data-id="' + esc(c.id) + '">Later</button></div>' +
       '<div class="chips cu-kind" role="group" aria-label="Type">' + kinds + "</div></article>";
   }
-  function paceCard(p) {
-    var pct = p.total ? Math.round(p.reached * 100 / p.total) : 0;
-    return '<div class="card stack cu-pace"><div class="row" style="justify-content:space-between"><h2>Dec 31 goal</h2><strong class="num">' + p.reached + " of " + p.total + " reached</strong></div>" +
-      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="note num">' + p.days + (p.days === 1 ? " working day" : " working days") + " left (Mon to Sat, Dec 25 and 26 off). Reach about <b>" + p.paceAll + " a day</b> to get to everyone, or " + p.paceDue + " a day to clear the " + p.overdue + " due now.</div></div>";
-  }
   function renderCatchup() {
-    var l = catchupList(), p = paceInfo(), lim = S.cuLimit || CU_STEP, shown = l.slice(0, lim), h = clientsSeg("catchup");
-    h += paceCard(p);
-    h += '<div class="sec" style="margin-top:14px"><h2>Due now</h2><span class="row"><span class="meta num">' + l.length + " people</span>" + (l.length ? '<button class="btn small" type="button" data-act="cuspread">Spread these out</button>' : "") + "</span></div>";
+    var l = catchupList(), lim = S.cuLimit || CU_STEP, shown = l.slice(0, lim), h = clientsSeg("catchup");
+    h += '<div class="sec"><h2>Due now</h2><span class="row"><span class="meta num">' + l.length + " people</span>" + (l.length ? '<button class="btn small" type="button" data-act="cuspread">Spread these out</button>' : "") + "</span></div>";
     if (!l.length) h += '<div class="card empty"><h2>All caught up</h2><p>Nobody is due right now. New follow-ups show up here on their date.</p></div>';
     else h += '<div class="cu-list">' + shown.map(cuRow).join("") + "</div>";
     if (l.length > shown.length) h += '<p class="more"><button type="button" data-act="cumore">Show ' + Math.min(CU_STEP, l.length - shown.length) + " more</button> <span class=\"num\">(" + (l.length - shown.length) + " hidden)</span></p>";
@@ -756,7 +747,7 @@
   }
   function openSpread() {
     var l = catchupList(); if (!l.length) return;
-    var def = S.cuPer || Math.max(1, paceInfo().paceDue);
+    var def = S.cuPer || CU_PER;
     S.sheetId = "__spread";
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="Spread these out"><div class="sheet-top"><h2>Spread ' + l.length + ' follow-ups</h2><button class="btn" type="button" data-act="closesheet">Close</button></div>' +
       '<div class="stack"><label>How many a day<input class="field num" id="cuPer" type="number" min="1" max="200" value="' + def + '"></label>' +
@@ -772,7 +763,7 @@
     plan.forEach(function (x) { by[x[1]] = (by[x[1]] || 0) + 1; });
     var keys = Object.keys(by).sort(), last = keys[keys.length - 1];
     box.innerHTML = '<table class="rh"><tr><th>Day</th><th>People</th></tr>' + keys.map(function (d) { return "<tr><td>" + esc(fdate(d)) + '</td><td class="num">' + by[d] + "</td></tr>"; }).join("") + "</table>" +
-      '<div class="note num">' + keys.length + (keys.length === 1 ? " day" : " days") + ", done by " + esc(fdate(last)) + "." + (last > GOAL_DATE ? " <b>That is after Dec 31.</b> Raise the number to finish sooner." : "") + "</div>";
+      '<div class="note num">' + keys.length + (keys.length === 1 ? " day" : " days") + ", done by " + esc(fdate(last)) + ".</div>";
   }
   function spreadGo() {
     var n = Math.max(1, Math.min(200, Math.round(Number(($("#cuPer") || {}).value)) || 1)), plan = spreadPlan(n), jobs = [];

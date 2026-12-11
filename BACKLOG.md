@@ -18,6 +18,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-011 | Vacation week: study cut to one hour a day for Nov 25 to 29 | Realtor OS / Vacation week | P1 | v2.5.1 | Review |
 | PLN-012 | Ideas tab: a Prospecting ideas card (20 ways to find investors and estate buyers) | Realtor OS / Tasks | P0 | v2.6 | Review |
 | PLN-013 | Email: Ready to email count (Email tab and Home), setup steps, quick groups in Clients (Past clients, SOI, Contacted me) | Realtor OS / Email, Home, Clients | P0 | v2.7 | Review |
+| PLN-014 | Catch up view for overdue follow-ups: one-tap reach and outcomes, type chips, Spread these out with preview, Dec 31 pace card | Realtor OS / Clients | P0 | v2.8 | Review |
 
 ## PLN-001: Vacation week plan workspace
 
@@ -267,3 +268,11 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 3. Home shows a "Ready to email" line under the three tiles, linking to Email. The count comes from `osstats.js` (`CDStats.mailable`), which the Email tab also uses for consent.
 4. Clients > Everyone has Past clients, SOI and Contacted me buttons with counts. Tapping one filters, tapping again clears.
 5. CASL rules unchanged: consent required, unsubscribes honoured, sign-off and mailing address in every email.
+
+## PLN-014: Catch up view for overdue follow-ups
+
+- Clients has a third view, Catch up, listing everyone with a follow-up date today or earlier (not Dead), hottest first, then most recently due. 30 at a time.
+- Each person: Call (tel), WhatsApp (wa.me with the default message), Email (mailto) open the app only; Talked, Messaged, No answer, Later reuse the existing actions and set the next date.
+- Buyer, Seller, Investor chips set the type with the same rules as the action sheet.
+- Spread these out: pick a number a day (default is the pace to clear the list by Dec 31), see a day by day preview, Save changes only `next`, Mon to Sat, skipping Dec 25 and 26, hottest first. No log entry is added or trimmed.
+- Dec 31 card: reached of total, working days left, pace to reach everyone and to clear what is due.

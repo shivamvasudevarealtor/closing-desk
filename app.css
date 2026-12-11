@@ -436,3 +436,15 @@ button, a.lnk, .btn { transition: background-color .15s, border-color .15s, tran
 .sheet.act .chip { min-height: 44px; padding: 0 16px; font-size: 15px; }
 @keyframes actup { from { transform: translateY(14px); opacity: .6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sheet.act { animation: none; } }
+
+/* Catch up (v2.8) */
+.cu-list { display: grid; gap: 10px; }
+.cu { border: 1px solid var(--line); border-radius: 16px; padding: 12px; background: var(--card, transparent); display: grid; gap: 10px; }
+.cu-name { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.cu-name .ct { min-width: 0; flex: 1; }
+.cu-name .nm { font-size: 16px; font-weight: 700; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-name .ln { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cu-go, .cu-out { display: flex; gap: 8px; flex-wrap: wrap; }
+.cu-go .btn, .cu-out .btn { flex: 1 1 auto; min-height: 40px; }
+.cu-kind { gap: 6px; }
+.cu-pace .bar { margin: 4px 0; }

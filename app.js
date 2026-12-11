@@ -20,10 +20,10 @@
   var BTIMES = ["Now", "1-3 months", "3-6 months", "6-12 months", "12+ months"];
   var BPRE = ["Not started", "In progress", "Approved"];
   var FAMRELS = ["Spouse", "Partner", "Son", "Daughter", "Parent", "Sibling", "Uncle", "Aunt", "Grandparent", "Friend", "Family", "Other"];
-  var TABS = ["today", "pipeline", "lists", "email", "more"];
-  var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
+  var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
+  var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.7.0";
+  var APP_VERSION = "2.8.0";
   var DEFAULT_SETTINGS = { listingsGoal: 20, buyersGoal: 30, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,13 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.8.0", date: "2026-12-11", title: "Catch up on overdue follow-ups", items: [
+      "Clients has a new Catch up view: everyone due or late in one list, hottest and most recently due first.",
+      "Each person has Call, WhatsApp and Email buttons, then Talked, Messaged, No answer or Later to set the next date.",
+      "Tap Buyer, Seller or Investor on a person to set their type while you work.",
+      "Spread these out moves everyone due now onto the next working days at a number a day you pick. You see the day by day plan before saving. Mon to Sat only, Dec 25 and 26 off. Only the follow-up date changes.",
+      "A Dec 31 card shows how many you have reached and how many a day you need."
+    ] },
     { v: "2.7.0", date: "2026-12-10", title: "Email: ready count, setup steps, quick groups", items: [
       "Email tab: a Ready to email card shows how many people can get your next email, and the setup steps still left.",
       "Home: a Ready to email line under the three tiles. Tap it to open Email.",
@@ -382,7 +389,7 @@
     var due = dueList().length;
     $("#subtitle").textContent = new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" }) + "";
     var badge = $("#dueBadge"); badge.hidden = !due; badge.textContent = due > 99 ? "99+" : due;
-    var navTab = S.tab === "lists" ? "today" : S.tab;
+    var navTab = (S.tab === "lists" || S.tab === "catchup") ? "today" : S.tab;
     document.querySelectorAll(".tabs button").forEach(function (b) { if (b.dataset.tab === navTab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     $("#warnBar").innerHTML = S.offline ? '<div class="warn">Can\'t reach the server right now. ' + (S.contacts.size ? 'You are looking at your last saved copy, and changes will not save until the connection is back.' : 'Your contacts will show up here as soon as it is back.') + (S.loadError ? ' <span class="muted">(' + esc(S.loadError) + ')</span>' : '') + ' <button class="lnk" type="button" data-act="refresh">Try again</button></div>' : (S.connectNote && !S.loaded ? '<div class="warn">Still connecting to your database...</div>' : "");
     renderBulk();
@@ -393,6 +400,7 @@
     else if (S.contacts.size === 0 && S.offline) $("#view").innerHTML = '<div class="card empty"><h2>Can\'t load your contacts</h2><p>Check your connection, then tap Try again above.</p></div>';
     else if (S.contacts.size === 0) renderEmpty();
     else if (S.tab === "today") renderToday();
+    else if (S.tab === "catchup") renderCatchup();
     else if (S.tab === "pipeline") renderPipeline();
     else if (S.tab === "email") { if (window.CDMailUI) window.CDMailUI.render(); }
     else renderMore();
@@ -696,8 +704,83 @@
   }
   /* Clients has two views: who is due today, and everyone. */
   function clientsSeg(cur) {
-    return '<div class="clseg" role="group" aria-label="Clients view"><button type="button" data-act="gotab" data-v="today" aria-pressed="' + (cur === "today") + '">Due today</button><button type="button" data-act="gotab" data-v="lists" aria-pressed="' + (cur === "lists") + '">Everyone</button></div>';
+    return '<div class="clseg" role="group" aria-label="Clients view"><button type="button" data-act="gotab" data-v="today" aria-pressed="' + (cur === "today") + '">Due today</button><button type="button" data-act="gotab" data-v="catchup" aria-pressed="' + (cur === "catchup") + '">Catch up</button><button type="button" data-act="gotab" data-v="lists" aria-pressed="' + (cur === "lists") + '">Everyone</button></div>';
   }
+  /* ---------- Catch up (v2.8): work through everyone due or overdue, spread the backlog, watch the Dec 31 pace ---------- */
+  var GOAL_DATE = "2026-12-31", CU_STEP = 30;
+  function isWorkday(ymd) { var p = ymd.split("-").map(Number), wd = new Date(p[0], p[1] - 1, p[2]).getDay(), md = ymd.slice(5); return wd !== 0 && md !== "12-25" && md !== "12-26"; }
+  function workdays(from, to) { var out = [], d = from; while (d <= to) { if (isWorkday(d)) out.push(d); d = addDays(d, 1); } return out; }
+  function nextWorkdays(from, n) { var out = [], d = from; while (out.length < n) { if (isWorkday(d)) out.push(d); d = addDays(d, 1); } return out; }
+  /* Hottest first, then the most recently due. */
+  function catchupList() {
+    var t = today();
+    return all().filter(function (c) { return c.stage !== "Dead" && c.next && c.next <= t; }).sort(function (a, b) {
+      var x = TEMPS.indexOf(a.temp), y = TEMPS.indexOf(b.temp); x = x < 0 ? 9 : x; y = y < 0 ? 9 : y;
+      return x - y || (b.next || "").localeCompare(a.next || "") || nm(a).localeCompare(nm(b));
+    });
+  }
+  function paceInfo() {
+    var t = today(), s = window.CDStats.compute(all(), t), days = workdays(t, GOAL_DATE).length, over = catchupList().length;
+    return { reached: s.reached, total: s.contacts, left: s.left, days: days, overdue: over, paceAll: days ? Math.ceil(s.left / days) : s.left, paceDue: days ? Math.ceil(over / days) : over };
+  }
+  function cuRow(c) {
+    var ph = String(c.phone || "").replace(/[^\d+]/g, ""), late = c.next < today();
+    var kinds = KINDS.map(function (k) { return '<button class="chip" type="button" data-act="cukind" data-id="' + esc(c.id) + '" data-v="' + k + '" aria-pressed="' + (c.kind === k ? "true" : "false") + '">' + capw(k) + "</button>"; }).join("");
+    return '<article class="cu"><div class="cu-top"><button class="cu-name" type="button" data-act="act" data-id="' + esc(c.id) + '" aria-haspopup="dialog">' + avatar(c) + '<span class="ct"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + (late ? dueShort(c) : "Today") + "</span>" + (c.source ? "<span>" + esc(c.source) + "</span>" : "") + "</span></span></button></div>" +
+      '<div class="cu-go">' + (ph ? '<a class="btn small" href="tel:' + esc(ph) + '">Call</a><a class="btn small" target="_blank" rel="noopener" href="' + esc(waUrl(c, defaultMsg(c))) + '">WhatsApp</a>' : "") + (c.email ? '<a class="btn small" href="mailto:' + esc(c.email) + '">Email</a>' : "") + "</div>" +
+      '<div class="cu-out"><button class="btn small primary" type="button" data-act="talked" data-id="' + esc(c.id) + '">Talked</button><button class="btn small" type="button" data-act="messaged" data-id="' + esc(c.id) + '">Messaged</button><button class="btn small" type="button" data-act="noanswer" data-id="' + esc(c.id) + '">No answer</button><button class="btn small" type="button" data-act="later" data-id="' + esc(c.id) + '">Later</button></div>' +
+      '<div class="chips cu-kind" role="group" aria-label="Type">' + kinds + "</div></article>";
+  }
+  function paceCard(p) {
+    var pct = p.total ? Math.round(p.reached * 100 / p.total) : 0;
+    return '<div class="card stack cu-pace"><div class="row" style="justify-content:space-between"><h2>Dec 31 goal</h2><strong class="num">' + p.reached + " of " + p.total + " reached</strong></div>" +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="note num">' + p.days + (p.days === 1 ? " working day" : " working days") + " left (Mon to Sat, Dec 25 and 26 off). Reach about <b>" + p.paceAll + " a day</b> to get to everyone, or " + p.paceDue + " a day to clear the " + p.overdue + " due now.</div></div>";
+  }
+  function renderCatchup() {
+    var l = catchupList(), p = paceInfo(), lim = S.cuLimit || CU_STEP, shown = l.slice(0, lim), h = clientsSeg("catchup");
+    h += paceCard(p);
+    h += '<div class="sec" style="margin-top:14px"><h2>Due now</h2><span class="row"><span class="meta num">' + l.length + " people</span>" + (l.length ? '<button class="btn small" type="button" data-act="cuspread">Spread these out</button>' : "") + "</span></div>";
+    if (!l.length) h += '<div class="card empty"><h2>All caught up</h2><p>Nobody is due right now. New follow-ups show up here on their date.</p></div>';
+    else h += '<div class="cu-list">' + shown.map(cuRow).join("") + "</div>";
+    if (l.length > shown.length) h += '<p class="more"><button type="button" data-act="cumore">Show ' + Math.min(CU_STEP, l.length - shown.length) + " more</button> <span class=\"num\">(" + (l.length - shown.length) + " hidden)</span></p>";
+    h += '<p class="note" style="margin-top:12px">Call, WhatsApp and Email open the chat or call. Tap Talked, Messaged, No answer or Later after, and the next date is set for you.</p>';
+    $("#view").innerHTML = h;
+  }
+  /* Spread these out: everyone due now gets a new follow-up date, N a day over the next working days, hottest first.
+     Only the next date changes. Nothing is logged as a touch. */
+  function spreadPlan(n) {
+    var l = catchupList(), days = nextWorkdays(today(), Math.ceil(l.length / n) || 1), out = [];
+    l.forEach(function (c, i) { out.push([c.id, days[Math.floor(i / n)]]); });
+    return out;
+  }
+  function openSpread() {
+    var l = catchupList(); if (!l.length) return;
+    var def = S.cuPer || Math.max(1, paceInfo().paceDue);
+    S.sheetId = "__spread";
+    $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="Spread these out"><div class="sheet-top"><h2>Spread ' + l.length + ' follow-ups</h2><button class="btn" type="button" data-act="closesheet">Close</button></div>' +
+      '<div class="stack"><label>How many a day<input class="field num" id="cuPer" type="number" min="1" max="200" value="' + def + '"></label>' +
+      '<div class="note">Hottest people get the earliest days. Mon to Sat only, Dec 25 and 26 off. Only the follow-up date changes.</div><div id="cuPrev"></div>' +
+      '<button class="btn primary" type="button" data-act="cuspreadgo">Save these dates</button></div></div></div>';
+    $("#veil").addEventListener("click", function (e) { if (e.target.id === "veil") closeSheet(); });
+    $("#cuPer").addEventListener("input", spreadPreview);
+    spreadPreview();
+  }
+  function spreadPreview() {
+    var box = $("#cuPrev"); if (!box) return;
+    var n = Math.max(1, Math.min(200, Math.round(Number(($("#cuPer") || {}).value)) || 1)), plan = spreadPlan(n), by = {};
+    plan.forEach(function (x) { by[x[1]] = (by[x[1]] || 0) + 1; });
+    var keys = Object.keys(by).sort(), last = keys[keys.length - 1];
+    box.innerHTML = '<table class="rh"><tr><th>Day</th><th>People</th></tr>' + keys.map(function (d) { return "<tr><td>" + esc(fdate(d)) + '</td><td class="num">' + by[d] + "</td></tr>"; }).join("") + "</table>" +
+      '<div class="note num">' + keys.length + (keys.length === 1 ? " day" : " days") + ", done by " + esc(fdate(last)) + "." + (last > GOAL_DATE ? " <b>That is after Dec 31.</b> Raise the number to finish sooner." : "") + "</div>";
+  }
+  function spreadGo() {
+    var n = Math.max(1, Math.min(200, Math.round(Number(($("#cuPer") || {}).value)) || 1)), plan = spreadPlan(n), jobs = [];
+    plan.forEach(function (x) { var c = S.contacts.get(x[0]); if (c && c.next !== x[1]) jobs.push([x[0], { next: x[1] }]); });
+    S.cuPer = n; closeSheet(); toast("Saving " + jobs.length + " dates...");
+    saveMany(jobs).then(function () { toast("Spread out: " + n + " a day"); }, function () {});
+  }
+
   function renderToday() {
     var due = dueList(), cap = S.settings.dailyCap || 15, shown = S.showAllDue ? due : due.slice(0, cap), h = clientsSeg("today");
     /* tdgrid: one column on a phone; the list and a numbers panel side by side on a laptop or tablet */
@@ -1174,6 +1257,10 @@
     else if (a === "showall") { S.showAllDue = true; render(); }
     else if (a === "pipemore") { S.pipeMore[el.dataset.stage] = (S.pipeMore[el.dataset.stage] || 25) + 25; render(); }
     else if (a === "clearf") { S.f = { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 }; listsShellFor = ""; render(); }
+    else if (a === "cukind") { var ck = S.contacts.get(id2); if (ck && ck.kind !== el.dataset.v) save(ck.id, kindFields(ck, el.dataset.v)); }
+    else if (a === "cumore") { S.cuLimit = (S.cuLimit || CU_STEP) + CU_STEP; render(); }
+    else if (a === "cuspread") openSpread();
+    else if (a === "cuspreadgo") spreadGo();
     else if (a === "fgroup") { S.f.group = S.f.group === el.dataset.v ? "" : el.dataset.v; S.f.limit = 60; listsShellFor = ""; render(); }
     else if (a === "selmode") { S.selecting = !S.selecting; if (!S.selecting) S.selected.clear(); $("#bulkHost").dataset.n = ""; render(); }
     else if (a === "selall") { filtered().forEach(function (c) { S.selected.add(c.id); }); $("#bulkHost").dataset.n = ""; render(); }

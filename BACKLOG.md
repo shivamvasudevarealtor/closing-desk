@@ -288,7 +288,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 
 ## PLN-016: Home redesign
 
-**Why:** Shivam asked for a premium, soft-feeling Home and approved the champagne gold on dark green design on Dec 15, 2026. It is on the `home-redesign` branch until he has checked it.
+**Why:** Shivam asked for a premium, soft-feeling Home and approved the champagne gold on dark green design on Dec 15, 2026. He tried the preview and approved putting it live on Dec 16, 2026.
 
 - Home only. Other pages are unchanged, except that Clients opens a person or the new lead form when Home sends you there.
 - No database, key, function or security policy change. Same Content Security Policy.

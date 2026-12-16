@@ -20,6 +20,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-013 | Email: Ready to email count (Email tab and Home), setup steps, quick groups in Clients (Past clients, SOI, Contacted me) | Realtor OS / Email, Home, Clients | P0 | v2.7 | Review |
 | PLN-014 | Catch up view for overdue follow-ups: one-tap reach and outcomes, type chips, Spread these out with preview, Dec 31 pace card | Realtor OS / Clients | P0 | v2.8 | Review |
 | PLN-015 | Catch up: remove the Dec 31 goal card and pace; Spread these out uses only the number a day he picks (default 17) | Realtor OS / Clients | P1 | v2.8.1 | Review |
+| PLN-016 | Home redesign: Today's five, log from Home, layouts for phone, tablet and laptop (Home only) | Realtor OS / Home | P0 | v2.9 | Review |
 
 ## PLN-001: Vacation week plan workspace
 
@@ -284,3 +285,14 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 
 - No Dec 31 card, pace or warning in Catch up or Spread these out.
 - Spread these out defaults to 17 a day (or the last number he used) and shows the day by day plan and its last day.
+
+## PLN-016: Home redesign
+
+**Why:** Shivam asked for a premium, soft-feeling Home and approved the champagne gold on dark green design on Dec 15, 2026. It is on the `home-redesign` branch until he has checked it.
+
+- Home only. Other pages are unchanged, except that Clients opens a person or the new lead form when Home sends you there.
+- No database, key, function or security policy change. Same Content Security Policy.
+- Contact type buttons on Home use `CRM.kindFields`, the same rule as Clients.
+
+**Verification evidence** (browser runs against made-up sample data; the live database was not written)
+- 53 button and state checks, 0 failed. No sideways scroll or script errors at phone, tablet and laptop widths in both themes. Not tried on a real iPhone.

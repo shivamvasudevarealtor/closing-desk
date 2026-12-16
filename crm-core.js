@@ -34,6 +34,13 @@ window.CRM = (function () {
     return LEGACY[p][st] || "Cold";
   }
   function stageLabel(c) { return (c.stage === "New" || !c.stage) ? "New" : (colOf(c) || c.stage); }
+  /* Fields to save when a contact's Type changes, so the board and the stage stay in step. Mirrors kindFields() in app.js. */
+  function kindFields(c, k) {
+    var f = { kind: k }, p = k === "seller" ? "seller" : (k ? "buyer" : ""), st = c.stage || "New";
+    if (p) { if (STAGES[p].indexOf(st) < 0 && st !== "New" && OFFBOARD.indexOf(st) < 0) f.stage = LEGACY[p][st] || "Cold"; }
+    else if (["Cold", "Engaged", "Searching", "Consult set", "Listed", "Contacted", "Meeting set", "Active"].indexOf(st) >= 0) f.stage = "Nurture";
+    return f;
+  }
 
   function rhythm(c) { if (c.stage === "Past client") return 90; if (c.stage === "Closed") return 14; return RHYTHM[c.temp] || 30; }
   function rank(c) { return (c.stage === "New" ? 0 : 1) * 10 + Math.max(TEMPS.indexOf(c.temp), 0); }
@@ -80,7 +87,7 @@ window.CRM = (function () {
 
   return {
     iso: iso, today: today, addDays: addDays, diff: diff, nm: nm, fphone: fphone, initials: initials, tone: tone,
-    pipeOf: pipeOf, colOf: colOf, stageLabel: stageLabel, byPriority: byPriority, rhythm: rhythm,
+    pipeOf: pipeOf, colOf: colOf, stageLabel: stageLabel, kindFields: kindFields, byPriority: byPriority, rhythm: rhythm,
     dueList: dueList, dueText: dueText, touchFields: touchFields, undoFields: undoFields, laterFields: laterFields,
     deals: deals, telUrl: telUrl, smsUrl: smsUrl, waUrl: waUrl
   };

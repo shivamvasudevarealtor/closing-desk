@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.8.1";
+  var APP_VERSION = "2.9.0";
   var DEFAULT_SETTINGS = { listingsGoal: 20, buyersGoal: 30, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,13 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.9.0", date: "2026-12-15", title: "A new Home", items: [
+      "Home has a new look: dark green with champagne gold, or warm ivory in light mode, laid out for phone, tablet and laptop.",
+      "Today's five: the next person is on top with Call, WhatsApp and Log. After five you see Five done, with a link to the rest.",
+      "Log a call without leaving Home: Talked, Messaged, No answer or Later, plus a note, with Undo.",
+      "On a laptop, pick a person and work on them beside the list. New lead is at the top on tablet and laptop.",
+      "The other pages look the same as before."
+    ] },
     { v: "2.8.1", date: "2026-12-11", title: "Catch up without a Dec 31 deadline", items: [
       "Catch up no longer shows a Dec 31 goal or pace. Spread these out just uses the number a day you pick (17 to start)."
     ] },
@@ -1377,6 +1384,17 @@
   function writeCache() { clearTimeout(cacheTimer); cacheTimer = setTimeout(function () { if (!S.user) return; try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid: S.user.id, t: Date.now(), settings: S.settings, contacts: all() })); } catch (e) {} }, 500); }
   function clearCache() { clearTimeout(cacheTimer); try { localStorage.removeItem(CACHE_KEY); } catch (e) {} }
 
+  /* Home hands over "open this person" or "new lead"; this page does it once the contacts are here. */
+  function fromHome(fresh) {
+    if (!S.user || !S.loaded) return;
+    try {
+      var id = sessionStorage.getItem("cd.open");
+      if (sessionStorage.getItem("cd.new")) { sessionStorage.removeItem("cd.new"); openAdd(); return; }
+      if (id && S.contacts.has(id)) { sessionStorage.removeItem("cd.open"); openSheet(id); }
+      else if (id && fresh) sessionStorage.removeItem("cd.open");
+    } catch (e) {}
+  }
+
   function startData() {
     S.offline = false; S.live = false; S.wasDown = false; S.loadError = "";
     var c = readCache();
@@ -1384,6 +1402,7 @@
     else { S.contacts = new Map(); S.settings = Object.assign({}, DEFAULT_SETTINGS); S.loaded = false; }
     clearTimeout(S.noteTimer); S.noteTimer = setTimeout(function () { S.connectNote = true; scheduleRender(); }, 10000);
     render();
+    fromHome(false);
     Store.subscribe({
       contact: applyRemote,
       settings: function (d) { if (!S.pend.settings && (d.rev || 0) >= (S.settings.rev || 0)) { S.settings = Object.assign({}, DEFAULT_SETTINGS, d); writeCache(); scheduleRender(); } },
@@ -1409,7 +1428,7 @@
       S.contacts = m;
       if (res.settings && !S.pend.settings && (res.settings.rev || 0) >= (S.settings.rev || 0)) S.settings = Object.assign({}, DEFAULT_SETTINGS, res.settings);
       S.loaded = true; S.offline = false; S.loadError = ""; S.lastLoad = Date.now(); clearTimeout(S.noteTimer); S.connectNote = false;
-      writeCache(); scheduleRender();
+      writeCache(); scheduleRender(); fromHome(true);
     }, function (e) {
       S.offline = true; S.loaded = true; S.loadError = (e && e.message) || ""; clearTimeout(S.noteTimer); scheduleRender();
     });

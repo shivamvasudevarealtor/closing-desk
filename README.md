@@ -169,6 +169,13 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 - **Limits:** a mailbox cannot be proven to exist without sending. The app marks an address healthy only after a reply, and bad after a bounce. Replies are kept with their text for 90 days, then only the extracted details stay.
 - Tested in a browser against a copy of the database with Gmail and DNS mocked. Not tested: a real Gmail send or read, real DNS, Claude reading with a real key, a real iPhone.
 
+## 2027 MAP (v2.10)
+- `map.html` (with `map.js`, `map.css`, `map-data.js`) is the yearly plan, opened from the 2027 goals card on Home ("Open the 2027 MAP").
+- The plan, entered by Shivam on 2026-12-16: $220K gross = $170K residential + $50K commercial (first goal $200K). 24 residential deals at about $9,000: 6 listings and 18 buyers. 10 buyers are pre-con, and half of those (5, about $45K) pay in 2028. 24 x $9K = $216K written, minus $45K = $171K, rounded to $170K.
+- Rhythm: 2 firm sales every month; a listing in Feb, Apr, Jun, Aug, Oct and Dec (1 listing + 1 buyer those months, 2 buyers the others).
+- Progress comes from the deals you already record (Mark closed > Sold a listing / Helped a buyer), by closing-date month. Pre-con vs resale and commercial deals are not tracked per deal yet.
+- Change the numbers in `map-data.js`. The page saves nothing except the **Use the MAP goals** button, which sets listings 6, buyers 18, year 2027 in your settings. New installs default to 6 and 18.
+
 ## Files
 | File | What it is |
 |---|---|
@@ -183,6 +190,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | `supabase/functions/calendar-feed/` | Reads an iCloud calendar link and returns today's events (v1.13) |
 | `vacation.html`, `vacation.css`, `vacation.js`, `vacation-core.js`, `vacation-data.js` | Vacation week workspace (v1.12) |
 | `home.html`, `home.css`, `home.js` | Home (v2.0): the first screen |
+| `map.html`, `map.css`, `map.js`, `map-data.js` | 2027 MAP (v2.10): the yearly plan and progress against it |
 | `builders.html`, `builders.css`, `builders.js`, `builders-ui.js`, `builders-views.js`, `builders-data.js`, `builders-core.js`, `builders-pdf.js` | Builders (v2.1): directory, monthly ask, replies, deals, client PDF. `builders-core.js` holds the rules and has no browser code |
 | `supabase/functions/parse-builder-reply/` | Optional: reads a builder's reply with Claude (v2.1, off until deployed and `builderParse` is true) |
 | `vendor/jspdf.umd.min.js` | jsPDF 4.2.1 (MIT) for the client PDF |

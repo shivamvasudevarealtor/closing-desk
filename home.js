@@ -76,7 +76,7 @@
     S.deals = CRM.deals(S.contacts);
     var st = S.settings || {}, year = Number(st.goalYear) || 2027;
     function deals(type) { return (st.deals || []).filter(function (d) { return d && d.type === type && String(d.date || "").slice(0, 4) === String(year); }).length; }
-    S.goals = { year: year, lg: st.listingsGoal == null ? 20 : Math.max(0, Number(st.listingsGoal) || 0), bg: st.buyersGoal == null ? 30 : Math.max(0, Number(st.buyersGoal) || 0), l: deals("listing"), b: deals("buyer") };
+    S.goals = { year: year, lg: st.listingsGoal == null ? 6 : Math.max(0, Number(st.listingsGoal) || 0), bg: st.buyersGoal == null ? 18 : Math.max(0, Number(st.buyersGoal) || 0), l: deals("listing"), b: deals("buyer") };
   }
   /* People due with a phone, in the same order as Clients: the Board uses them to name the steps of a reach task. */
   function duePeople() { return (S.rows || []).filter(function (c) { return c.phone; }).slice(0, 25).map(function (c) { return { id: c.id, name: who(c), phone: CRM.fphone(c.phone) }; }); }
@@ -388,7 +388,7 @@
   function renderGoals() {
     var el = els.goals, g = S.goals, s = S.stats; if (!g || !s) { el.hidden = true; return; }
     el.hidden = false;
-    card(el, String(g.year), h("span", {}, [h("span", { class: "hm-short", text: "goals" }), h("span", { class: "hm-full", text: n(s.reached) + " of " + n(s.contacts) + " reached" })]), [h("div", { class: "hm-goals" }, [goal(g.l, g.lg, "listings"), goal(g.b, g.bg, "buyers")])]);
+    card(el, String(g.year), h("span", {}, [h("span", { class: "hm-short", text: "goals" }), h("span", { class: "hm-full", text: n(s.reached) + " of " + n(s.contacts) + " reached" })]), [h("div", { class: "hm-goals" }, [goal(g.l, g.lg, "listings"), goal(g.b, g.bg, "buyers")]), h("a", { class: "hm-link", href: "map.html", text: "Open the " + g.year + " MAP ›" })]);
   }
   function renderMotion() {
     var el = els.motion, d = S.deals; if (!d) { el.hidden = true; return; }

@@ -23,8 +23,8 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.9.0";
-  var DEFAULT_SETTINGS = { listingsGoal: 20, buyersGoal: 30, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
+  var APP_VERSION = "2.10.0";
+  var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
     contacts: new Map(),
@@ -163,6 +163,12 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.10.0", date: "2026-12-16", title: "Your 2027 MAP", items: [
+      "New 2027 MAP page (from the 2027 goals card on Home): $220K gross, $170K residential plus $50K commercial.",
+      "24 deals at about $9,000 each: 6 listings and 18 buyers, 10 of them pre-con (5 paid in 2027, 5 in 2028).",
+      "Month by month: 2 firm sales every month and a listing every two months, with your recorded deals beside the plan.",
+      "One tap sets your goals to the MAP: 6 listings and 18 buyers for 2027."
+    ] },
     { v: "2.9.0", date: "2026-12-15", title: "A new Home", items: [
       "Home has a new look: dark green with champagne gold, or warm ivory in light mode, laid out for phone, tablet and laptop.",
       "Today's five: the next person is on top with Call, WhatsApp and Log. After five you see Five done, with a link to the rest.",

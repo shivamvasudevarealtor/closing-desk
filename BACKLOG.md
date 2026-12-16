@@ -21,6 +21,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-014 | Catch up view for overdue follow-ups: one-tap reach and outcomes, type chips, Spread these out with preview, Dec 31 pace card | Realtor OS / Clients | P0 | v2.8 | Review |
 | PLN-015 | Catch up: remove the Dec 31 goal card and pace; Spread these out uses only the number a day he picks (default 17) | Realtor OS / Clients | P1 | v2.8.1 | Review |
 | PLN-016 | Home redesign: Today's five, log from Home, layouts for phone, tablet and laptop (Home only) | Realtor OS / Home | P0 | v2.9 | Review |
+| PLN-017 | 2027 MAP: yearly plan page ($220K gross, 24 deals, monthly rhythm) linked from Home's goals card | Realtor OS / Home | P0 | v2.10 | Review |
 
 ## PLN-001: Vacation week plan workspace
 
@@ -296,3 +297,20 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 
 **Verification evidence** (browser runs against made-up sample data; the live database was not written)
 - 53 button and state checks, 0 failed. No sideways scroll or script errors at phone, tablet and laptop widths in both themes. Not tried on a real iPhone.
+
+## PLN-017: 2027 MAP yearly plan
+
+**Why:** Shivam's 2027 plan (gross, deal count, mix, monthly rhythm) should live in Realtor OS next to the deals he records.
+
+**Where:** `map.html`, from Home > 2027 goals card > Open the 2027 MAP.
+
+**Plan as given (2026-12-16):** gross goal $200K, then $220K with commercial. About $9,000 a transaction, 24 transactions: at least 6 listings (sellers), 18 buyers. 2 firm sales every month, a listing every 2 months. 10 of the 18 buyers are pre-con, 50% of those paid in 2028. $170K gross residential, $50K commercial.
+
+**Acceptance criteria**
+1. The page shows the gross goal ($220K = $170K residential + $50K commercial), the math (24 x $9K = $216K, minus 5 pre-con paid 2028 = $45K), the deal mix (6 listings, 8 resale buyers, 5 pre-con paid 2027, 5 pre-con paid 2028) and 12 months (2 firm sales each, a listing in even months).
+2. Progress uses recorded deals with a 2027 date, by month, with a pace marker from Jan 2027. Before 2027 it says the plan starts Jan 1.
+3. "Use the MAP goals" appears only when settings differ, and changes only goalYear, listingsGoal and buyersGoal.
+4. Home's goals card links to the page. Defaults for new installs are 6 listings and 18 buyers.
+5. Works at phone width with no sideways scroll, in dark and light.
+
+**Not verified:** a real iPhone and the live database write of the goals button.

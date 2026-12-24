@@ -104,7 +104,7 @@
     });
     els.test.textContent = "";
     var t = testers();
-    if (t.length) els.test.appendChild(h("div", { class: "ws-glass ws-test" }, [h("span", { text: "Test mode: only " + t.map(function (i) { return name(S.by[i]); }).join(" and ") }), h("button", { class: "ws-btn sm", type: "button", text: "End test mode", onclick: function () { change(function (d) { d.test = null; Object.keys(d.picks).forEach(function (i) { if (d.picks[i].test) delete d.picks[i]; }); }, true); S.forced = null; draw(); } })]));
+    if (t.length) els.test.appendChild(h("div", { class: "ws-glass ws-test" }, [h("span", { text: "Test mode: only " + t.map(function (i) { return name(S.by[i]); }).join(" and ") }), h("button", { class: "ws-btn sm", type: "button", text: "End test mode", onclick: function () { change(function (d) { d.test = null; delete d.guests; Object.keys(d.picks).forEach(function (i) { if (d.picks[i].test) delete d.picks[i]; }); }, true); S.people = S.people.filter(function (c) { if (c.guest) delete S.by[c.id]; return !c.guest; }); S.forced = null; draw(); } })]));
   }
   function draw() { meter(); view(); }
   function view() {
@@ -352,6 +352,8 @@
     Promise.all([Store.loadAll(), Store.getOsDoc("wishes"), Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent"), Store.getOsDoc("wishes-ask"), Store.getOsDoc("wishes-words")]).then(function (r) {
       S.people = W.people(r[0].contacts); S.by = {}; S.people.forEach(function (c) { S.by[c.id] = c; });
       S.shared = (r[5] && r[5].words) || {}; take(r[1]); S.mac = r[2]; S.sent = r[3] || {}; S.ask = r[4]; rev = S.mac && S.mac.rev; S.status = "ok";
+      /* Test-only people (not in the CRM) live in the wishes row and go away when test mode ends. */
+      if (S.doc.test) (S.doc.guests || []).forEach(function (g) { if (!S.by[g.id] && W.canadian(g.phone)) { g.guest = true; S.people.push(g); S.by[g.id] = g; } });
       S.hist = Object.keys(S.doc.picks).sort(function (a, b) { return S.doc.picks[a].at - S.doc.picks[b].at; });
       remember();
       if (running()) S.view = "send";

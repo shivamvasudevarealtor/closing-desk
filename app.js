@@ -204,7 +204,7 @@
       "Sellers have their own steps: CMA, Listed with a checklist, Pending with waiver dates, Sold. Every offer is kept.",
       "One client can hold several deals, buying and selling at once.",
       "Prices: type 500 or 500k for $500,000. The card shows the range you typed.",
-      "Tasks has Today, Calendar, Ideas and Pillars. An idea becomes a task when you plan it.",
+      "Tasks has Calendar, Ideas and Pillars. Today's list is on Home. An idea becomes a task when you plan it.",
       "Home shows a glimpse of every page, with Add task and Add lead buttons."
     ] },
     { v: "2.15.3", date: "2026-12-24", title: "A calmer Home header", items: [

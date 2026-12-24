@@ -26,7 +26,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-030 | Several deals for one client, buying and selling at once | Realtor OS / Pipeline | P0 | v2.16 | Live |
 | PLN-029 | Pipeline: drag and drop, pop-ups on each move, seller stages with offers and waiver dates, price shorthand | Realtor OS / Pipeline | P0 | v2.16 | Live |
 | PLN-028 | Home shows a glimpse of every page; named Add task and Add lead buttons; light and dark switch on every page | Realtor OS / Home | P0 | v2.16 | Live |
-| PLN-027 | Tasks as one flow: Today, Calendar, Ideas, Pillars; each feature has one home | Realtor OS / Tasks | P0 | v2.16 | Live |
+| PLN-027 | Tasks as one flow: Calendar, Ideas, Pillars, with today's list on Home; each feature has one home | Realtor OS / Tasks | P0 | v2.16 | Live |
 | PLN-026 | Home header: app name, greeting by time of day with name, a daily affirmation from the goals | Realtor OS / Home | P1 | v2.15 | Live |
 | PLN-025 | Spotlight Card on Clients > Due today: the big contact card beside the list (computer), next person on top (phone) | Realtor OS / Clients | P1 | v2.14 | Live |
 | PLN-024 | Home: five pillars and one calendar list (two lines a row) first, slim people list, the Clients contact box | Realtor OS / Home | P0 | v2.13 | Live |

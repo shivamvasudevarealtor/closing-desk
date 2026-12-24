@@ -442,6 +442,9 @@
     var people = h("div", { class: "hm-side" }, [h("div", { class: "hm-people" }, [els.queue]), els.next]);
     var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today])]);
     els.grid = h("div", { class: "hm-grid" }, [mid, people]);
+    /* One column (phone, small tablet): Coming up opens the list, above the pillars. Two columns: it sits beside them, under the people. */
+    var wide = window.matchMedia("(min-width: 1180px)"), placeNext = function () { if (wide.matches) people.appendChild(els.next); else els.grid.insertBefore(els.next, mid); };
+    placeNext(); if (wide.addEventListener) wide.addEventListener("change", placeNext); else wide.addListener(placeNext);
     [els.top, els.hero, els.acts, els.alert, els.wish, els.glance, els.grid].forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });

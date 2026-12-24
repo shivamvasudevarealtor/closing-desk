@@ -464,3 +464,11 @@ button, a.lnk, .btn { transition: background-color .15s, border-color .15s, tran
 .spotc .act-reach .lnk { min-height: 44px; }
 .spotc .chip { min-height: 44px; padding: 0 16px; font-size: 15px; }
 .crow.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* Settings: where everything is */
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.ways a { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 14px; color: var(--ink); text-decoration: none; }
+.ways b { font-weight: 600; } .ways span { font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+
+/* Pipeline: people with no board yet, folded */
+.uns { margin-bottom: 12px; } .uns > summary { display: flex; align-items: center; gap: 10px; min-height: 28px; cursor: pointer; list-style: none; } .uns > summary::-webkit-details-marker { display: none; } .uns > summary::after { content: "\203A"; margin-left: auto; font-size: 20px; color: var(--muted); transition: transform .2s; } .uns[open] > summary::after { transform: rotate(90deg); } .uns[open] > summary { margin-bottom: 6px; }

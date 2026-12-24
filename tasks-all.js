@@ -1,6 +1,7 @@
 /* One list for the day. Home and Tasks > Today both draw it, so the counts always agree.
   It brings your tasks, Claude's three and your pillar habits into one place, plus your calendar events.
-   Every row can open to show its subtasks. The split by source is a card at the bottom ("Task lists"), and tapping a source filters the list.
+   Every row can open to show its subtasks. Each task carries its pillar (a colour) instead of where it came from.
+   Other files can add their own cards with TALL.kinds (flow.js does); they are repainted the same way.
    Reads: TDAY (tasks-today.js) for your tasks and calendar, the plan passed in by the page for Claude's tasks.
    Saves: your task ticks through TDAY. Nothing else is stored here except which rows are open (this tab only). */
 window.TALL = (function () {
@@ -44,6 +45,16 @@ window.TALL = (function () {
     return date === tm ? "Tomorrow" : TD.dateLabel(date, { weekday: "short", month: "short", day: "numeric" });
   }
 
+  /* ---------- pillars ---------- */
+  function pillar(id) { return PD ? PD.pillars.filter(function (p) { return p.id === id; })[0] || null : null; }
+  /* A task with no pillar yet gets a sensible one from its words. Your own choice, including "General", always wins. */
+  var GUESS = [["lic", /\b(licen[cs]e|course|study|exam|reca)\b/i], ["hlt", /\b(gym|walk|run|sleep|workout|yoga|meditat\w*|doctor|dentist|health)\b/i], ["app", /\b(app|realtor os|claude|bug)\b/i], ["com", /\b(practi[cs]e|script|speak\w*|communicat\w*|word check)\b/i],
+    ["pro", /\b(call|text|message|whatsapp|email|client|lead|buyers?|sellers?|investors?|builders?|broker|lender|listing|showing|viewings?|open house|stager?|photographer|reel|carousel|post|story|market|referral|prospect\w*|contacts?|meet|closing|lockbox)\b/i]];
+  function guess(title) { for (var i = 0; i < GUESS.length; i++) if (GUESS[i][1].test(title || "")) return GUESS[i][0]; return ""; }
+  function pilOf(t) { return typeof t.pil === "string" ? t.pil : guess(t.title); }
+  function claudePil(tag) { return tag === "STUDY" ? "lic" : /^(CRM|KEEP-WARM|CONTENT|GROW|BUILDER|REFERRAL|EMAIL|LISTING)/.test(tag || "") ? "pro" : ""; }
+  function pilTag(id) { var p = pillar(id); return p ? h("span", { class: "tl-tag pil p-" + p.id, text: p.short }) : null; }
+
   /* ---------- the model ---------- */
   function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
 
@@ -72,10 +83,10 @@ window.TALL = (function () {
         items.push({ key: "cal:" + it.id, src: "cal", title: it.title, full: it.title, done: false, allDay: !!it.allDay, min: it.allDay ? -1 : it.min, text: it.allDay ? "All day" : TD.range(it.start, it.end), loc: it.loc || "", now: !!it.now, past: !!it.past, subs: [] });
       } else if (it.src === "me") {
         var ms = (it.subs || []).map(function (x) { return { id: x.id, tid: it.id, title: x.title, done: !!x.done, kind: "ms" }; }), md = ms.filter(function (x) { return x.done; }).length;
-        items.push({ key: "me:" + it.id, src: "me", id: it.id, title: it.title, full: it.title, note: it.note || "", done: !!it.done, late: !!it.carried, carried: it.carried || "", min: it.timed ? it.min : null, text: it.timed ? TD.fmt12(it.start) : "", past: !!it.past, subs: ms, prog: ms.length ? { done: md, total: ms.length } : null, canRemove: true, ord: it.u || 0 });
+        items.push({ key: "me:" + it.id, src: "me", id: it.id, title: it.title, full: it.title, note: it.note || "", pil: pilOf(it), where: it.where || "", idea: it.idea || "", done: !!it.done, late: !!it.carried, carried: it.carried || "", min: it.timed ? it.min : null, text: it.timed ? TD.fmt12(it.start) : "", past: !!it.past, subs: ms, prog: ms.length ? { done: md, total: ms.length } : null, canRemove: true, ord: it.u || 0 });
       } else {
         var p = plan[it.u] || {}, steps = (p.steps || []).map(function (x) { return { title: x.t, m: x.m, done: !!x.d, kind: "ro" }; }), sd = steps.filter(function (x) { return x.done; }).length;
-        items.push({ key: "cl:" + it.id, src: "cl", title: it.title, full: p.full || it.title, desc: p.desc || "", state: it.state, mins: it.mins, done: !!it.done, subs: steps, prog: steps.length ? { done: sd, total: steps.length } : null, ord: it.u || 0 });
+        items.push({ key: "cl:" + it.id, src: "cl", i: p.i, tag: p.tag || "", pil: claudePil(p.tag), title: it.title, full: p.full || it.title, desc: p.desc || "", state: it.state, mins: it.mins, done: !!it.done, subs: steps, prog: steps.length ? { done: sd, total: steps.length } : null, ord: it.u || 0 });
       }
     });
 
@@ -99,8 +110,8 @@ window.TALL = (function () {
     items.forEach(function (it, i) { it.rank = rank(it); it.idx = i; });
     items.sort(function (a, b) { return a.rank - b.rank || (a.min != null && b.min != null ? a.min - b.min : 0) || (a.carried && b.carried ? (a.carried < b.carried ? -1 : 1) : 0) || (a.ord || 0) - (b.ord || 0) || a.idx - b.idx; });
 
-    /* totals: calendar events and the family day are not tasks */
-    var tasks = items.filter(function (it) { return it.src !== "cal" && !it.family; });
+    /* totals: calendar events and pillar habits are not tasks, so Home, Today and the pillars all show the same number */
+    var tasks = items.filter(function (it) { return it.src !== "cal" && it.src !== "pl" && !it.family; });
     var M = { td: td, nm: nm, list: items, total: tasks.length, done: tasks.filter(function (it) { return it.done; }).length, open: tasks.filter(function (it) { return !it.done; }).length, later: B.later || [], connected: B.connected, calState: B.calState, base: B };
     M.events = items.filter(function (it) { return it.src === "cal"; }).length;
     M.pil = M_pil; M.licOk = licOk; M.paused = paused;
@@ -117,16 +128,6 @@ window.TALL = (function () {
     for (var i = 0; i < items.length; i++) { if (items[i].rank >= 2 && items[i].rank <= 7 && !items[i].done && items[i].src !== "cal" && !items[i].family) { firstOpen = items[i]; break; } }
     M.now = nowIt; M.nextTimed = nextT; M.firstOpen = firstOpen;
 
-    /* the split by source, for the card at the bottom */
-    function agg(src, cb) { var a = items.filter(function (it) { return it.src === src && !it.family; }); return cb ? cb(a) : a; }
-    function sum(a, subs) { var d = 0, t = 0; a.forEach(function (it) { if (subs && it.prog) { d += it.prog.done; t += it.prog.total; } else { t += 1; if (it.done) d += 1; } }); return { done: d, total: t }; }
-    M.lists = ORDER.map(function (src) {
-      var a = agg(src), r2 = src === "cal" ? { done: 0, total: M.events } : sum(a, src === "pl"), o = { src: src, label: SRC[src].label, done: r2.done, total: r2.total, sub: "", text: "" };
-      if (src === "cal") { o.text = !M.connected ? "Not connected" : r2.total ? plural(r2.total, "event", "events") : "No events"; if (!M.connected) o.sub = "Connect Apple Calendar"; }
-      else if (src === "pl") { o.text = !pil || !pil.total ? "No habits today" : r2.done + " of " + r2.total + " habits done"; o.sub = "Five pillars"; }
-      else o.text = r2.total ? r2.done + " of " + r2.total + " done" : "Nothing today";
-      return o;
-    });
     return M;
   }
 
@@ -135,15 +136,14 @@ window.TALL = (function () {
   function stopOn(flags, date) { for (var i = 0; i < STOPS.length; i++) if (flags["plstop-" + date + "-" + STOPS[i][0]]) return STOPS[i][0]; return ""; }
   function daysBack(td, n) { var p = td.split("-").map(Number), out = []; for (var i = n - 1; i >= 0; i--) out.push(new Date(Date.UTC(p[0], p[1] - 1, p[2] - i, 12)).toISOString().slice(0, 10)); return out; }
 
-  var FOCUS_RE = /^(tl(Title|Date|Time|Wc)|tlSub-.+)$/, TEXT_RE = /^(tlTitle|tlWc|tlSub-.+)$/;
+  var FOCUS_RE = /^(tl(Title|Date|Time|Wc)|tlSub-.+|tdUrl|flCap)$/, TEXT_RE = /^(tlTitle|tlWc|tlSub-.+|flCap)$/;
 
   /* ---------- view state ---------- */
-  var subDraft = {}, wcBudget = 0, wcText = "", openMap = {}, filter = null, showAll = false, undo = null, undoTimer = null, F = { title: "", date: "", time: "" }, addTouched = false, mounts = [], raf = 0;
+  var subDraft = {}, wcBudget = 0, wcText = "", openMap = {}, showAll = false, undo = null, undoTimer = null, F = { title: "", date: "", time: "" }, addTouched = false, mounts = [], raf = 0, kinds = {}, extraSig = [];
   try { openMap = JSON.parse(sessionStorage.getItem("cd.tl.open") || "{}") || {}; } catch (e) { openMap = {}; }
   function saveOpen() { try { sessionStorage.setItem("cd.tl.open", JSON.stringify(openMap)); } catch (e) {} }
 
   /* ---------- rows ---------- */
-  function tag(src) { return h("span", { class: "tl-tag " + SRC[src].cls, text: SRC[src].label }); }
   function ring(p) {
     var d = p && p.total ? p.done / p.total : 0, R = 11, C = 2 * Math.PI * R, s = h("span", { class: "tl-ring" + (p && p.total && p.done === p.total ? " full" : ""), "aria-hidden": "true" });
     s.innerHTML = '<svg viewBox="0 0 28 28"><circle cx="14" cy="14" r="' + R + '" class="rt"/><circle cx="14" cy="14" r="' + R + '" class="rp" stroke-dasharray="' + (C * d).toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 14 14)"/></svg>';
@@ -152,7 +152,7 @@ window.TALL = (function () {
   function metaOf(it) {
     var bits = [];
     if (it.src === "cal") { bits.push(it.text); if (it.loc) bits.push(it.loc); }
-    else if (it.src === "me") { if (it.late) bits.push("From " + TD.dateLabel(it.carried, { weekday: "short", month: "short", day: "numeric" })); else if (it.text) bits.push(it.text); if (it.prog) bits.push(it.prog.done + "/" + it.prog.total + " steps"); }
+    else if (it.src === "me") { if (it.late) bits.push("Since " + TD.dateLabel(it.carried, { weekday: "short", month: "short", day: "numeric" })); else if (it.text) bits.push(it.text); if (it.where) bits.push(it.where); if (it.prog) bits.push(it.prog.done + "/" + it.prog.total + " steps"); }
     else if (it.src === "pl") { bits.push("Five pillars"); bits.push(it.prog.done + "/" + it.prog.total); }
     else if (it.src === "cl") { bits.push(it.state === "done" ? "Done" : it.state === "doing" ? "Doing now" : it.mins ? "About " + it.mins + " min" : "To do"); if (it.prog && it.prog.total > 1 && it.state !== "done") bits.push(plural(it.prog.total, "step", "steps")); }
     return bits.filter(Boolean);
@@ -185,7 +185,7 @@ window.TALL = (function () {
       d.appendChild(h("form", { class: "tl-subadd", "data-tl-subform": it.id, novalidate: true }, [sub1,
         h("button", { type: "submit", class: "tl-addb sm", "aria-label": "Add step" }, [ic("plus")])
       ]));
-      d.appendChild(h("div", { class: "tl-acts" }, [h("button", { type: "button", class: "tl-btn ghost", "data-tl-rm": it.id, "data-title": it.full }, [ic("x"), "Remove"])]));
+      d.appendChild(h("div", { class: "tl-acts" }, [h("button", { type: "button", class: "tl-btn", "data-fl-edit": it.id }, [ic("clock"), "Change or move"]), h("button", { type: "button", class: "tl-btn ghost", "data-tl-rm": it.id, "data-title": it.full }, [ic("x"), "Remove"])]));
       return d;
     }
     if (it.src === "cal") { d.appendChild(h("p", { class: "tl-full", text: [it.text, it.loc].filter(Boolean).join(" · ") })); return d; }
@@ -193,7 +193,7 @@ window.TALL = (function () {
       var txt = it.desc || (it.full && it.full !== it.title ? it.full : "");
       if (txt) d.appendChild(h("p", { class: "tl-full", text: txt }));
       if (it.subs.length) { var ol = h("ol", { class: "tl-steps" }); it.subs.forEach(function (s) { ol.appendChild(subRow(s, it)); }); d.appendChild(ol); }
-      d.appendChild(h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn", href: "tasks.html#board" }, ["Do it on the Board", ic("go")])]));
+      if (!it.done && it.i != null) d.appendChild(h("div", { class: "tl-acts" }, [h("button", { type: "button", class: "tl-btn", "data-fl-start": String(it.i) }, ["Start, one step at a time", ic("go")]), h("button", { type: "button", class: "tl-btn ghost", "data-fl-push": String(it.i) }, ["Not today"])]));
       return d;
     }
     if (it.note) d.appendChild(h("p", { class: "tl-full", text: it.note }));
@@ -209,11 +209,14 @@ window.TALL = (function () {
     if (it.src === "me") {
       var cb = h("input", { type: "checkbox", id: "tk-" + it.id, "data-tk": it.id, "aria-label": it.title }); cb.checked = !!it.done;
       r.appendChild(h("span", { class: "tl-ck" }, [cb, h("span", { class: "tl-box", "aria-hidden": "true", html: SVG.check })]));
+    } else if (it.src === "cl" && it.i != null && window.FLOW) {
+      var cc = h("input", { type: "checkbox", id: "ck-" + it.i, "data-fl-claude": String(it.i), "aria-label": it.title }); cc.checked = !!it.done;
+      r.appendChild(h("span", { class: "tl-ck" }, [cc, h("span", { class: "tl-box", "aria-hidden": "true", html: SVG.check })]));
     } else if (it.src === "cl") r.appendChild(h("span", { class: "tl-lead cl" + (it.done ? " ok" : ""), "aria-hidden": "true" }, [ic(it.done ? "check" : "spark")]));
     else if (it.src === "cal") r.appendChild(h("span", { class: "tl-lead cal", "aria-hidden": "true" }, [ic("cal")]));
     else if (it.family) r.appendChild(h("span", { class: "tl-lead vw", "aria-hidden": "true" }, [ic("flag")]));
     else r.appendChild(h("span", { class: "tl-lead ring" }, [ring(it.prog)]));
-    var meta = h("span", { class: "tl-m" }, [tag(it.src)]);
+    var meta = h("span", { class: "tl-m" }, [it.pil ? pilTag(it.pil) : null, it.src === "cl" ? h("span", { class: "tl-tag cl", text: "Claude" }) : null]);
     metaOf(it).forEach(function (m, i) { meta.appendChild(h("span", { class: "tl-mt" + (i === 0 && it.late ? " late" : ""), text: m })); });
     var inner = [h("span", { class: "tl-t", text: it.title }), meta];
     if (expandable) {
@@ -262,20 +265,15 @@ window.TALL = (function () {
   function drawToday(root, M, o) {
     root.textContent = ""; root.classList.toggle("compact", !!o.compact);
     var mx = o.max || LIST_MAX;
-    var shown = M.list.filter(function (it) { return (!filter || it.src === filter) && it.src !== o.skip; });
+    var shown = M.list.filter(function (it) { return it.src !== o.skip; });
     var head = h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), o.title || "Today", h("span", { class: "tl-cn tn" + (M.open ? "" : " zero"), text: String(M.open) })])]);
     if (o.link) head.appendChild(h("a", { class: "tl-more", href: o.link }, [o.linkText || "Open Tasks", ic("go")]));
     if (!o.bare) root.appendChild(head); else root.classList.add("bare");
     if (M.total && !o.bare) root.appendChild(h("div", { class: "tl-pr" }, [h("span", { class: "tl-prt tn", text: M.done + " of " + M.total + " done" }), h("span", { class: "tl-bar", "aria-hidden": "true" }, [h("i", { style: "width:" + Math.round(M.done * 100 / M.total) + "%" })])]));
-    if (filter) {
-      var li = M.lists.filter(function (x) { return x.src === filter; })[0];
-      root.appendChild(h("div", { class: "tl-fbar" }, [h("span", { text: "Showing " + (li ? li.label : "") }), h("button", { type: "button", class: "tl-clear", "data-tl-filter": "" }, ["Show all", ic("x")])]));
-    }
     if (undo) root.appendChild(h("div", { class: "tl-undo", role: "status" }, [h("span", { text: "Removed " + (undo.title.length > 40 ? undo.title.slice(0, 40) + "…" : undo.title) }), h("button", { type: "button", "data-tl-undo": undo.id, text: "Undo" })]));
     if (!shown.length) {
       var kids = [];
-      if (filter) kids.push(h("p", {}, [h("b", { text: "Nothing in " + SRC[filter].label + " today." })]));
-      else {
+      {
         kids.push(h("p", {}, [h("b", { text: "Nothing planned for today." }), " Add a task below" + (M.connected ? "." : " or connect your calendar.")]));
         if (!M.connected) kids.push(h("a", { class: "tl-btn", href: o.calHref || "tasks.html#today" }, ["Connect Apple Calendar", ic("go")]));
       }
@@ -287,7 +285,7 @@ window.TALL = (function () {
       if (shown.length > cut) root.appendChild(h("button", { type: "button", class: "tl-foot", "data-tl-all": "1" }, [h("span", { text: "Show " + (shown.length - cut) + " more" }), ic("go")]));
       else if (showAll && shown.length > mx) root.appendChild(h("button", { type: "button", class: "tl-foot", "data-tl-all": "0" }, [h("span", { text: "Show less" }), ic("go")]));
     }
-    if (!filter && M.later.length) {
+    if (M.later.length && !o.noLater) {
       var lt = h("div", { class: "tl-later" }, [h("h3", { text: "Coming up" })]), lu = h("ul", { class: "tl-lu" });
       M.later.slice(0, 5).forEach(function (t) {
         lu.appendChild(h("li", {}, [h("span", { class: "tl-ld tn", text: dlabel(t.date, M.td) + (t.time ? " · " + TD.fmt12(t.time) : "") }), h("span", { class: "tl-ln", text: t.title }),
@@ -295,16 +293,16 @@ window.TALL = (function () {
       });
       lt.appendChild(lu); root.appendChild(lt);
     }
-    root.appendChild(composer(M));
+    if (!o.noAdd) root.appendChild(composer(M));
   }
 
   /* ---------- the Five pillars card ---------- */
-  function pillarPanel(p, g, M, flags) {
-    var d = h("div", { class: "tl-px", id: "tlp-" + p.id });
+  /* The reading part of a pillar: why, this week, and the tools. Habits, tasks and ideas are drawn by flow.js. */
+  function pillarPanel(p, M, flags) {
+    var d = h("div", { class: "tl-px" });
     d.appendChild(h("p", { class: "tl-full", text: p.why }));
     d.appendChild(h("h4", { class: "tl-ph", text: "This week" }));
     var wk = h("ul", { class: "tl-wk" }); p.week.forEach(function (t) { wk.appendChild(h("li", { text: t })); }); d.appendChild(wk);
-    if (g.habits.length) { d.appendChild(h("h4", { class: "tl-ph", text: "Today's habits" })); var hu = h("ul", { class: "tl-subs" }); g.habits.forEach(function (x) { hu.appendChild(subRow(x, null, "p")); }); d.appendChild(hu); }
     if (p.id === "lic") {
       var ap = !!flags["pl-lic-approved"];
       d.appendChild(h("div", { class: "tl-box2" }, [
@@ -313,10 +311,10 @@ window.TALL = (function () {
       ]));
     }
     if (p.id === "pro") {
-      var yr = PD.year, tot = yr.deals * yr.avg;
-      d.appendChild(h("div", { class: "tl-box2" }, [
-        h("p", {}, [h("b", { text: "Your yearly target: " }), yr.deals + " closed deals × $" + yr.avg.toLocaleString("en-CA") + " average = $" + tot.toLocaleString("en-CA") + " commission."]),
-        h("p", { class: "tl-fine", text: "To set the weekly counts I need two numbers from you: how many conversations it takes to book an appointment, and how many appointments it takes to close a deal. I won't guess them." })
+      var mp = window.MAP27;
+      if (mp) d.appendChild(h("div", { class: "tl-box2" }, [
+        h("p", {}, [h("b", { text: mp.YEAR + " target: " }), mp.DEALS + " deals: " + mp.LISTINGS + " listings and " + mp.BUYERS + " buyers."]),
+        h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn ghost", href: "map.html" }, ["Open the " + mp.YEAR + " MAP", ic("go")])])
       ]));
     }
     if (p.id === "com") {
@@ -349,40 +347,23 @@ window.TALL = (function () {
     var P = M.pil; if (!PD || !P) return;
     var flags = TD.flags(), td = M.td;
     root.appendChild(h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), "Five pillars", h("span", { class: "tl-cn tn" + (P.done ? "" : " zero"), text: P.done + "/" + P.total })])]));
-    root.appendChild(h("p", { class: "tl-lnote", text: "Your goals for next year. Today's habits are also in your Today list." }));
     var ul = h("ul", { class: "tl-pl" });
     PD.pillars.forEach(function (p) {
       var g = P.groups.filter(function (x) { return x.id === p.id; })[0] || { habits: [], done: 0, total: 0 }, key = "pil:" + p.id, open = !!openMap[key], wait = p.id === "lic" && !M.licOk;
-      var status = wait ? "Waiting for course approval" : p.id === "lic" ? "Approved" : g.done + " of " + g.total + " habits today";
+      var status = wait ? "Waiting for course approval" : p.id === "lic" ? "Approved" : g.done + " of " + plural(g.total, "habit", "habits") + " today";
       if (p.id === "com") { var sv = stopOn(flags, td); if (sv) status += " · Stop test: " + STOPS.filter(function (x) { return x[0] === sv; })[0][1]; }
-      var li = h("li", { class: "tl-pi" + (open ? " open" : "") + (wait ? " wait" : ""), "data-key": key });
+      var li = h("li", { class: "tl-pi p-" + p.id + (open ? " open" : "") + (wait ? " wait" : ""), "data-key": key });
       li.appendChild(h("button", { type: "button", class: "tl-pb", "data-tl-pil": p.id, "aria-expanded": open ? "true" : "false", "aria-controls": "tlp-" + p.id }, [
         h("span", { class: "tl-pn", "aria-hidden": "true", text: String(p.n) }),
         h("span", { class: "tl-pt" }, [h("span", { class: "tl-pname", text: p.name }), h("span", { class: "tl-pst", text: status })]),
         wait ? h("span", { class: "tl-pw", text: "On hold" }) : ring(g),
         h("span", { class: "tl-chev", html: SVG.go, "aria-hidden": "true" })
       ]));
-      if (open) li.appendChild(pillarPanel(p, g, M, flags));
+      if (open) {
+        var hu = h("ul", { class: "tl-subs" }); g.habits.forEach(function (x) { hu.appendChild(subRow(x, null, "p")); });
+        li.appendChild(h("div", { class: "tl-px", id: "tlp-" + p.id }, [hu, h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn ghost", href: "tasks.html#pillars" }, ["Tasks, ideas and more", ic("go")])])]));
+      }
       ul.appendChild(li);
-    });
-    root.appendChild(ul);
-  }
-
-  /* ---------- the Task lists card (the split by source) ---------- */
-  function drawLists(root, M, o) {
-    root.textContent = "";
-    root.appendChild(h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.check }), "Task lists"])]));
-    root.appendChild(h("p", { class: "tl-lnote", text: "Where today's tasks come from. Tap one to filter the Today list." }));
-    var ul = h("ul", { class: "tl-ls" });
-    M.lists.forEach(function (l) {
-      var pct = l.total ? Math.round(l.done * 100 / l.total) : 0, on = filter === l.src;
-      var b = h("button", { type: "button", class: "tl-lr " + SRC[l.src].cls + (on ? " on" : "") + (l.total || l.src === "cal" ? "" : " zero"), "data-tl-filter": l.src, "aria-pressed": on ? "true" : "false" }, [
-        h("span", { class: "tl-li " + SRC[l.src].cls, "aria-hidden": "true", html: SVG[l.src === "cl" ? "spark" : l.src === "cal" ? "cal" : l.src === "me" ? "check" : l.src === "st" ? "clock" : "flag"] }),
-        h("span", { class: "tl-lb" }, [h("span", { class: "tl-ll", text: l.label }), h("span", { class: "tl-lt tn", text: l.text }), l.sub ? h("span", { class: "tl-ls2", text: l.sub }) : null,
-          l.src !== "cal" && l.total ? h("span", { class: "tl-bar", "aria-hidden": "true" }, [h("i", { style: "width:" + pct + "%" })]) : null]),
-        h("span", { class: "tl-chev", html: SVG.go, "aria-hidden": "true" })
-      ]);
-      ul.appendChild(h("li", {}, [b]));
     });
     root.appendChild(ul);
   }
@@ -400,10 +381,10 @@ window.TALL = (function () {
     if (fid && TEXT_RE.test(fid)) { try { ss = a.selectionStart; se = a.selectionEnd; } catch (e) {} }
     var M = model(m.ctxFn ? m.ctxFn() : {});
     /* Nothing changed since the last paint (a save finishing, a clock tick): leave the page alone, so a tap that is in flight is not lost. */
-    var sig; try { sig = JSON.stringify([M, TD.flags(), openMap, filter, showAll, F, undo && undo.id, wcBudget], function (k, v) { return k === "status" ? undefined : v; }); } catch (e) { sig = null; } /* the save status is not drawn here */
+    var sig; try { sig = JSON.stringify([M, TD.flags(), openMap, extraSig.map(function (f) { return f(); }), showAll, F, undo && undo.id, wcBudget], function (k, v) { return k === "status" ? undefined : v; }); } catch (e) { sig = null; } /* the save status is not drawn here */
     if (sig && m.sig === sig && m.el.firstChild) return;
     m.sig = sig;
-    if (m.kind === "lists") drawLists(m.el, M, m.opts); else if (m.kind === "pillars") drawPillars(m.el, M, m.opts); else drawToday(m.el, M, m.opts);
+    if (kinds[m.kind]) kinds[m.kind](m.el, M, m.opts); else if (m.kind === "pillars") drawPillars(m.el, M, m.opts); else drawToday(m.el, M, m.opts);
     if (fid && TEXT_RE.test(fid)) { var n = document.getElementById(fid); if (n) { n.focus(); try { n.setSelectionRange(ss, se); } catch (e) {} } }
   }
   function repaint() {
@@ -414,7 +395,7 @@ window.TALL = (function () {
   /* ---------- events ---------- */
   document.addEventListener("click", function (e) {
     var t = e.target; if (!t || !t.closest) return;
-    var b = t.closest("[data-tl-open],[data-tl-pil],[data-tl-stop],[data-tl-lic],[data-tl-wcb],[data-tl-rm],[data-tl-undo],[data-tl-filter],[data-tl-all],[data-tl-step],[data-tl-notime],label.tl-chip");
+    var b = t.closest("[data-tl-open],[data-tl-pil],[data-tl-stop],[data-tl-lic],[data-tl-wcb],[data-tl-rm],[data-tl-undo],[data-tl-all],[data-tl-step],[data-tl-notime],label.tl-chip");
     if (!b) return;
     if (b.matches("label.tl-chip")) { var inp = b.querySelector("input"); if (inp && inp.showPicker && e.target === inp) { try { inp.showPicker(); } catch (x) {} } return; }
     if (!b.closest("[data-tlmount]")) return;
@@ -432,16 +413,11 @@ window.TALL = (function () {
       undo = { id: id, title: title }; clearTimeout(undoTimer); undoTimer = setTimeout(function () { undo = null; repaint(); }, 8000); repaint(); return;
     }
     if (b.hasAttribute("data-tl-undo")) { TD.restore(b.getAttribute("data-tl-undo")); undo = null; clearTimeout(undoTimer); repaint(); return; }
-    if (b.hasAttribute("data-tl-filter")) {
-      var f = b.getAttribute("data-tl-filter") || null; filter = f && filter !== f ? f : null; repaint();
-      if (filter) { var card = document.querySelector("[data-tlmount=today]"); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" }); }
-      return;
-    }
     if (b.hasAttribute("data-tl-all")) { showAll = b.getAttribute("data-tl-all") === "1"; repaint(); return; }
     if (b.hasAttribute("data-tl-step")) { var M0 = model(currentCtx()); stepTime(+b.getAttribute("data-tl-step"), M0.td, M0.nm); repaint(); return; }
     if (b.hasAttribute("data-tl-notime")) { F.time = ""; repaint(); return; }
   });
-  function currentCtx() { var m = mounts.filter(function (x) { return x.kind !== "lists" && x.el.isConnected; })[0] || mounts[0]; return m && m.ctxFn ? m.ctxFn() : {}; }
+  function currentCtx() { var m = mounts.filter(function (x) { return x.el.isConnected; })[0] || mounts[0]; return m && m.ctxFn ? m.ctxFn() : {}; }
   document.addEventListener("change", function (e) {
     var t = e.target; if (!t || !t.matches) return;
     if (t.matches("input[data-sk]")) {
@@ -484,5 +460,7 @@ window.TALL = (function () {
     setInterval(function () { if (document.visibilityState === "visible") repaint(); }, 60000);
   }
 
-  return { model: model, draw: draw, repaint: repaint, start: start, grabFocus: grabFocus, setFilter: function (f) { filter = f || null; repaint(); }, _form: F };
+  return { model: model, draw: draw, repaint: repaint, start: start, grabFocus: grabFocus, _form: F,
+    kinds: kinds, addSig: function (f) { extraSig.push(f); }, row: row, subRow: subRow, pillarPanel: pillarPanel, ring: ring, pillar: pillar, pilTag: pilTag, guess: guess, pilOf: pilOf, claudePil: claudePil, stopOn: stopOn, daysBack: daysBack, dlabel: dlabel,
+    isOpen: function (k) { return !!openMap[k]; }, open: function (k, on) { if (on) openMap[k] = 1; else delete openMap[k]; saveOpen(); repaint(); } };
 })();

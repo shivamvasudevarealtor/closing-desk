@@ -3,7 +3,7 @@
    a call outcome (Talked / Messaged / No answer / Later), a note, a contact type, a task tick, or a task you add. */
 (function () {
   "use strict";
-  var Store = window.CDStore, CRM = window.CRM, TD = window.TDAY, Stats = window.CDStats, DAY = window.CDDay, AFF = window.AFFIRM;
+  var Store = window.CDStore, CRM = window.CRM, TD = window.TDAY, Stats = window.CDStats, DAY = window.CDDay, AFF = window.AFFIRM, FLOW = window.FLOW;
   var TZ = "America/Edmonton", CACHE = "cd.home2", FIVE = 5;
   /* Log entries that mean you actually reached out to someone today. A note or a bulk email does not count. */
   var TOUCH = /^(Talked|Sent a message|No answer|Call:|Text:|WhatsApp:|Meeting:|Email:)/;
@@ -139,8 +139,6 @@
   function meter(value, label, done, total) {
     return h("div", { class: "hm-meter" }, [h("p", {}, [h("b", { class: "tn", text: value }), h("span", { text: label })]), h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + pct(done, total) + "%" })])]);
   }
-  /* Tasks to tick: not calendar events, not the family day, and not the pillar habits (those have their own meter). */
-  function isTask(it) { return it.src !== "cal" && it.src !== "pl" && !it.family; }
   function renderHero(M) {
     var el = els.hero; el.textContent = "";
     var got = S.done.length, goal = Math.min(FIVE, got + S.dueN), loading = S.status === "load" && !S.contacts && !S.saved;
@@ -148,10 +146,9 @@
     var a = AFF.line(edmToday(), S.goals);
     el.appendChild(h("div", { class: "hm-say" }, [h("p", { class: "hm-saylbl", text: "Today’s affirmation" }), h("p", { class: "hm-affirm" }, [a[0], h("span", { text: a[1] }), a[2]])]));
     if (none || loading) return;
-    var tasks = M.list.filter(isTask), td = tasks.filter(function (it) { return it.done; }).length;
-    var meters = h("div", { class: "hm-meters" });
+        var meters = h("div", { class: "hm-meters" });
     meters.appendChild(meter(got > goal ? String(got) : got + "/" + goal, "reached", got, goal));
-    meters.appendChild(meter(td + "/" + tasks.length, "tasks", td, tasks.length));
+    meters.appendChild(meter(M.done + "/" + M.total, "tasks", M.done, M.total));
     if (M.pil) meters.appendChild(meter(M.pil.done + "/" + M.pil.total, "habits", M.pil.done, M.pil.total));
     el.appendChild(meters);
   }
@@ -263,11 +260,11 @@
   function ctx() { return { plan: S.plan }; }
   /* Calendar events and tasks in one list, in time order, two lines a row. Pillar habits have their own card above it. */
   function renderWork(M) {
-    var el = els.workHead, tasks = M.list.filter(isTask); el.textContent = "";
+    var el = els.workHead; el.textContent = "";
     var ev = M.connected ? M.events + (M.events === 1 ? " event" : " events") + " · " : "";
-    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Calendar" }), h("span", { class: "tn", text: ev + tasks.filter(function (it) { return it.done; }).length + " of " + tasks.length + " tasks done" }), h("a", { class: "hm-link", href: "tasks.html#today" }, ["Open Tasks"])]));
-    if (!M.connected) el.appendChild(h("a", { class: "hm-more", href: "tasks.html#today" }, [h("span", { text: "Connect Apple Calendar to see your events here" }), ico("arrow")]));
-    TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 8, skip: "pl", calHref: "tasks.html#today" });
+    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Calendar and tasks" }), h("span", { class: "tn", text: ev + M.done + "/" + M.total + " done" }), h("a", { class: "hm-link", href: "tasks.html#today" }, ["Open"])]));
+    if (!M.connected) el.appendChild(h("a", { class: "hm-more", href: "tasks.html#calendar" }, [h("span", { text: "Connect Apple Calendar to see your events here" }), ico("arrow")]));
+    TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 8, skip: "pl", noAdd: true, noLater: true, calHref: "tasks.html#calendar" });
   }
 
   /* ---------- the side column ---------- */
@@ -334,7 +331,7 @@
       rows.push(lineLink("builders.html#replies", "Replies to review", String(v.replies), v.replies > 0));
     }
     if (S.stats && typeof S.stats.readyEmail === "number") rows.push(lineLink("index.html#email", "Ready to email", n(S.stats.readyEmail) + (S.stats.readyEmail === 1 ? " person" : " people")));
-    rows.push(lineLink("tasks.html#today", "Apple Calendar", !M.connected ? "Connect" : M.events ? M.events + (M.events === 1 ? " event" : " events") + " today" : "On", !M.connected));
+    rows.push(lineLink("tasks.html#calendar", "Apple Calendar", !M.connected ? "Connect" : M.events ? M.events + (M.events === 1 ? " event" : " events") + " today" : "On", !M.connected));
     card(els.desk, "Around the desk", "", [h("ul", { class: "hm-lines" }, rows)]);
   }
   function bar(label, text, x, total) { return h("div", { class: "hm-bar" }, [h("p", {}, [h("span", { text: label }), h("b", { class: "tn", text: text })]), h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + pct(x, total) + "%" })])]); }
@@ -421,6 +418,19 @@
     window.location.href = "index.html#today";
   }
 
+  /* ---------- Claude's tasks and ideas, from Home ---------- */
+  /* They live in the "main" row that the Tasks page keeps. Read it fresh, change one thing, save it, and put the screen back if that fails. */
+  function changeMain(fn, bad) {
+    var before = S.main; if (S.main) { S.main = JSON.parse(JSON.stringify(S.main)); fn(S.main); derivePlan(); schedule(); }
+    return Store.getOsDoc("main").then(function (d) { d = d || { outcomes: {} }; fn(d); d.updated = new Date().toISOString(); return Store.putOsDoc("main", d).then(function () { S.main = d; derivePlan(); saveCache(); schedule(); }); })
+      .catch(function () { S.main = before; derivePlan(); schedule(); toast(bad || "Could not save that. Nothing was changed."); });
+  }
+  function setClaude(i, v) { var td = edmToday(); return changeMain(function (d) { d.outcomes = d.outcomes || {}; var a = (d.outcomes[td] || [null, null, null]).slice(); a[i] = v; if (a.some(Boolean)) d.outcomes[td] = a; else delete d.outcomes[td]; }); }
+  Object.assign(FLOW.api, {
+    tick: function (i, v) { setClaude(i, v ? "done" : null); }, push: function (i) { setClaude(i, "missed"); }, start: function (i) { window.location.href = "tasks.html?start=" + i + "#today"; },
+    addIdea: function (o) { var x = { id: "l" + Date.now().toString(36), title: o.title, note: "", pil: o.pil || "", ts: new Date().toISOString(), done: false }; changeMain(function (d) { d.later = [x].concat(Array.isArray(d.later) ? d.later : []); }); }
+  });
+
   /* ---------- data ---------- */
   function spin(on) { S.busy = on; var b = document.getElementById("hmRefresh"); if (b) b.classList.toggle("spin", on); }
   function load() {
@@ -470,7 +480,7 @@
     make("prog", "details", { class: "hm-card hm-prog", hidden: true });
 
     var people = h("div", { class: "hm-people" }, [els.queue]);
-    var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today])]);
+    var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today, h("button", { type: "button", class: "fl-add", "data-fl-new": "" }, [ico("plus"), "Add a task or idea"])])]);
     var side = h("aside", { class: "hm-side" }, [els.waiting, els.goals, els.motion, els.desk, els.prog]);
     els.grid = h("div", { class: "hm-grid" }, [mid, people, side]);
     [els.top, els.hero, els.alert, els.wish, els.now, els.grid].forEach(function (e) { app.appendChild(e); });

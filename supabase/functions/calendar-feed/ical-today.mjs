@@ -32,7 +32,7 @@ const dstr = (t) => `${t.year}-${pad(t.month)}-${pad(t.day)}`;
 
 export function eventsForDay(ICAL, text, date, tz = TZ, limit = 100) {
   ICAL.TimezoneService.reset();
-  const root = new ICAL.Component(ICAL.parse(text));
+  const root = (typeof text === "string" ? new ICAL.Component(ICAL.parse(text)) : text);
   root.getAllSubcomponents("vtimezone").forEach((vt) => ICAL.TimezoneService.register(vt));
   const [y, m, d] = date.split("-").map(Number);
   const dayStart = zonedMs(y, m, d, 0, 0, tz);
@@ -100,4 +100,11 @@ export function eventsForDay(ICAL, text, date, tz = TZ, limit = 100) {
 
   out.sort((a, b) => (a.allDay === b.allDay ? a.startMs - b.startMs : a.allDay ? -1 : 1));
   return out.slice(0, limit);
+}
+
+/** Several days in one go (the Calendar tab): { "2026-12-01": [events], ... }. Reads the feed once and stops after budgetMs, so days can be missing; the app asks for those one by one. */
+export function eventsForDays(ICAL, text, date, days, budgetMs = 1200) {
+  const root = new ICAL.Component(ICAL.parse(text)), t0 = Date.now(), out = {};
+  for (let i = 0, d = date; i < days; i++, d = addDay(d, 1)) { if (i && Date.now() - t0 > budgetMs) break; out[d] = eventsForDay(ICAL, root, d); }
+  return out;
 }

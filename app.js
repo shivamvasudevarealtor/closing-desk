@@ -569,9 +569,9 @@
   /* ---------- Real Estate OS: reached counter, shared with the Tasks page (tasks.html) ----------
      The counting rules live in osstats.js so Today here and Tasks always agree. */
   var TASKS_URL = "tasks.html";
-  var OS_DOC_URL = "https://claude.ai/artifact/D9aSgJEv7WZWE8t2JUXfaw";
   function osLinksCard() {
-    return '<div class="card stack" style="margin-bottom:12px"><h2>Your day</h2><p class="note" style="margin:0">Home is your whole day on one screen. Tasks has Today, Board, Plan, Ideas and Notes.</p><div class="row"><a class="lnk" href="home.html">Home</a><a class="lnk ghost" href="' + TASKS_URL + '#today">Today</a><a class="lnk ghost" href="' + TASKS_URL + '#board">Board</a><a class="lnk ghost" href="' + TASKS_URL + '#plan">Plan</a><a class="lnk ghost" href="' + TASKS_URL + '#ideas">Ideas</a><a class="lnk ghost" href="' + TASKS_URL + '#notes">Notes</a></div><div class="row"><a class="lnk ghost" href="' + OS_DOC_URL + '" target="_blank" rel="noopener">How it connects</a></div></div>';
+    var L = [["home.html", "Home", "Your whole day on one screen"], [TASKS_URL + "#today", "Today", "What to do now, one thing first"], [TASKS_URL + "#calendar", "Calendar", "Events, tasks and posts by day"], [TASKS_URL + "#ideas", "Ideas", "Write it down, then plan it"], [TASKS_URL + "#pillars", "Pillars", "The next step in each goal"], ["map.html", "2027 MAP", "The yearly plan and the numbers"]];
+    return '<div class="card stack" style="margin-bottom:12px"><h2>Your day</h2><div class="ways">' + L.map(function (x) { return '<a href="' + x[0] + '"><b>' + x[1] + "</b><span>" + x[2] + "</span></a>"; }).join("") + "</div></div>";
   }
   function osStats() {
     var s = window.CDStats.compute(all(), today());
@@ -865,17 +865,19 @@
       '<button class="main" type="button" draggable="true" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + "</span></button>" +
       '<button class="adv" type="button" data-act="move" data-id="' + esc(c.id) + '" data-to="' + esc(next) + '" aria-label="Move ' + esc(nm(c)) + " to " + esc(next) + '" title="' + (next === "Past client" ? "Move to Past client (leaves the board)" : "Move to " + esc(next)) + '">&rarr;</button></div>';
   }
+  document.addEventListener("toggle", function (e) { if (e.target && e.target.id === "unsBox") S.unsOpen = e.target.open; }, true);
   function unsortedList() {
     return all().filter(function (c) { return !pipeOf(c) && ["New", "Contacted", "Meeting set", "Active", "Under contract", "Closed"].indexOf(c.stage || "New") >= 0; }).sort(byPriority);
   }
   function unsortedCard() {
     var l = unsortedList(); if (!l.length) return "";
     var lim = S.pipeMore.__uns || 3, shown = l.slice(0, lim);
-    return '<div class="card" style="margin-bottom:12px"><div class="sec" style="margin:0 0 2px"><h2>Needs a type</h2><span class="meta num">' + l.length + '</span></div><p class="note" style="margin:0 0 4px">Tap Buyer or Seller to put them on a board.</p>' +
+    /* Folded by default so the board is the first thing you see. */
+    return '<details class="card uns" id="unsBox"' + (S.unsOpen ? " open" : "") + '><summary><b>Needs a type</b><span class="meta num">' + l.length + '</span></summary><p class="note" style="margin:0 0 4px">Tap Buyer or Seller to put them on a board.</p>' +
       shown.map(function (c) {
         return '<div class="mrow"><button class="main" type="button" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(stageLabel(c)) + "</span>" + (c.source ? "<span>" + esc(c.source) + "</span>" : "") + '</span></button><button class="lnk" type="button" data-act="settype" data-id="' + esc(c.id) + '" data-v="buyer">Buyer</button><button class="lnk ghost" type="button" data-act="settype" data-id="' + esc(c.id) + '" data-v="seller">Seller</button></div>';
       }).join("") +
-      (l.length > shown.length ? '<div class="more"><button type="button" data-act="pipemore" data-stage="__uns">Show more</button> <span class="num">(' + (l.length - shown.length) + " hidden)</span></div>" : "") + "</div>";
+      (l.length > shown.length ? '<div class="more"><button type="button" data-act="pipemore" data-stage="__uns">Show more</button> <span class="num">(' + (l.length - shown.length) + " hidden)</span></div>" : "") + "</details>";
   }
   function renderPipeline() {
     var p = S.pipe === "seller" ? "seller" : "buyer", def = PIPES[p], by = {}, counts = { buyer: 0, seller: 0 };

@@ -1,13 +1,14 @@
 // Supabase Edge Function: calendar-feed
-// Reads Shivam's iCloud "Public Calendar" link and returns the events for ONE day (America/Edmonton).
+// Reads Shivam's iCloud "Public Calendar" link and returns the events for one day, or up to 42 days in one go (America/Edmonton).
 // It is read only: it never writes to the database and never stores the link. JWT verification stays ON, and the function
 // also checks the login itself: the public app key alone passes the platform check, so it must be refused here.
 //
 // Body: { "url": "webcal://p12-caldav.icloud.com/published/2/...", "date": "2026-11-19" }
+// Optional "days": 1 to 42 adds "byDate": { "2026-11-19": [events], ... } for the Calendar tab.
 // Reply: { "events": [{ id, title, allDay, start, end, startMs, endMs, location }], "fetchedAt": "ISO time" }
 // Errors: { "error": "unauthorized" | "bad_url" | "bad_date" | "fetch_failed" | "not_calendar" | "too_big" | "parse_failed" }
 import ICAL from "npm:ical.js@1.5.0";
-import { eventsForDay } from "./ical-today.mjs";
+import { eventsForDay, eventsForDays } from "./ical-today.mjs";
 
 const ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "https://shivamvasudevarealtor.github.io";
 const CORS = {
@@ -48,7 +49,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "bad_request" });
   if (!(await signedIn(req))) return reply(401, { error: "unauthorized" });
-  let body: { url?: unknown; date?: unknown };
+  let body: { url?: unknown; date?: unknown; days?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: "bad_request" }); }
   let u = cleanUrl(body?.url);
   if (!u) return reply(400, { error: "bad_url" });
@@ -77,6 +78,11 @@ Deno.serve(async (req: Request) => {
   if (!/BEGIN:VCALENDAR/i.test(text)) return reply(422, { error: "not_calendar" });
 
   try {
+    const days = Math.min(42, Math.max(1, Math.floor(Number(body.days) || 1)));
+    if (days > 1) {
+      const byDate = eventsForDays(ICAL, text, date, days);
+      return reply(200, { events: byDate[date] ?? [], byDate, fetchedAt: new Date().toISOString() });
+    }
     const events = eventsForDay(ICAL, text, date);
     return reply(200, { events, fetchedAt: new Date().toISOString() });
   } catch { return reply(422, { error: "parse_failed" }); }

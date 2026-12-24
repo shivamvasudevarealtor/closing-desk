@@ -54,7 +54,7 @@
   function same(a, b) { return JSON.stringify(norm(a)) === JSON.stringify(norm(b)); }
   function prune(d) { /* tombstones and finished tasks older than 45 days */
     var cut = Date.now() - 45 * 86400000;
-    Object.keys(d.tasks).forEach(function (k) { var t = d.tasks[k]; if ((t.del || t.done) && (t.u || 0) < cut && k !== "pl-lic-approved") delete d.tasks[k]; /* the licence flag must outlive the 45 days */ });
+    Object.keys(d.tasks).forEach(function (k) { var t = d.tasks[k]; if ((t.del || (t.done && !t.idea)) && (t.u || 0) < cut && k !== "pl-lic-approved") delete d.tasks[k]; /* the licence flag must outlive the 45 days */ });
     return d;
   }
   function setStatus(s) { if (status !== s) { status = s; emit("status"); } }
@@ -67,7 +67,7 @@
     return Store.getOsDoc(DOC_ID).then(function (remote) {
       doc = prune(merge(doc, remote)); writeLocal();
       return Store.putOsDoc(DOC_ID, doc);
-    }).then(function () { pending = false; setStatus("saved"); emit("change"); }, function () { setStatus("offline"); });
+    }).then(function () { pending = false; setStatus("saved"); emit("change"); }, function () { setStatus("offline"); clearTimeout(timer); timer = setTimeout(flush, 8000); /* kept on this device, tries again by itself */ });
   }
   /* Called on every render until it works once: shows the saved copy, then merges with Supabase. Writes only if there is something to write. */
   function open() {
@@ -85,13 +85,27 @@
 
   function uid() { return "T" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   /* date is optional (YYYY-MM-DD, today by default). A task dated later shows under "Coming up" until its day. */
-  function addTask(title, time, date) {
+  /* extra (all optional): pil = pillar id, where = the place or cue, idea = the idea it came from, steps = small steps */
+  var CUT = { pil: 8, where: 40, idea: 60 };
+  function extras(t, x) { Object.keys(CUT).forEach(function (k) { if (x && typeof x[k] === "string") t[k] = x[k].slice(0, CUT[k]); }); return t; }
+  function addTask(title, time, date, extra) {
     title = String(title || "").trim().slice(0, 200); if (!title) return null;
     load(); var id = uid(), td = todayStr();
     date = /^\d{4}-\d{2}-\d{2}$/.test(String(date || "")) && date >= td ? date : td;
     doc.tasks[id] = { id: id, title: title, date: date, time: mins(time) != null ? time : "", done: false, doneAt: null, del: false, u: Date.now() };
+    extras(doc.tasks[id], extra);
+    if (extra && Array.isArray(extra.steps)) doc.tasks[id].subs = extra.steps.filter(Boolean).slice(0, 40).map(function (s) { return { id: sid(), title: String(s).slice(0, 200), done: false }; });
     changed(); return id;
   }
+  /* Change the words, day, time, place or pillar of one of your own tasks. */
+  function updateTask(id, f) {
+    load(); var t = doc.tasks[id]; if (!t || t.del || t.k) return; var td = todayStr();
+    if (typeof f.title === "string" && f.title.trim()) t.title = f.title.trim().slice(0, 200);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(f.date || ""))) t.date = f.date >= td ? f.date : td;
+    if (typeof f.time === "string") t.time = mins(f.time) != null ? f.time : "";
+    extras(t, f); t.u = Date.now(); changed();
+  }
+  function ownTasks() { var d = load(); return Object.keys(d.tasks).map(function (k) { return d.tasks[k]; }).filter(function (t) { return t && !t.del && t.title && !t.k; }); }
   /* Ticks for the subtasks that have no home of their own (the study-day steps). Kept in the same document, marked k:"st", never shown as a task of yours. */
   function flag(id, val, title, kind) {
     load(); var t = doc.tasks[id];
@@ -149,8 +163,21 @@
     }).then(function () { calBusy = false; cal.busy = false; emit("cal"); });
   }
 
+  /* Events for other days, for the Calendar tab. Asks for the whole span at once; a server that only knows single days answers with the first one,
+     and then each day is asked for when you open it. */
+  var evBy = {}, evAsk = {}, oneDay = false;
+  function eventsOn(date) { return date === todayStr() && cal.date === date ? cal.events : evBy[date] || []; }
+  function shift(d, k) { var p = d.split("-").map(Number); return new Date(Date.UTC(p[0], p[1] - 1, p[2] + k, 12)).toISOString().slice(0, 10); }
+  function loadDays(start, n) {
+    load(); var url = doc.cal && doc.cal.url, key = start + "/" + n; if (!url || !configured() || (evAsk[key] && Date.now() - evAsk[key] < 300000) || (oneDay && n > 1)) return;
+    evAsk[key] = Date.now();
+    Store.invoke("calendar-feed", n > 1 ? { url: url, date: start, days: n } : { url: url, date: start }).then(function (r) {
+      if (!r) return; if (r.byDate) { var got = Object.keys(r.byDate).sort(); got.forEach(function (d) { evBy[d] = r.byDate[d]; }); if (got.length && got.length < n) loadDays(shift(got[got.length - 1], 1), n - got.length); /* a big calendar comes in parts */ } else { evBy[start] = r.events || []; if (n > 1) oneDay = true; }
+      emit("cal");
+    }, function () { delete evAsk[key]; });
+  }
+
   /* ---------- the day as one list (this tab and Home both read it) ---------- */
-  var LBL = { cal: "Calendar", me: "Mine", cl: "Claude" };
   function model(plan) {
     var td = todayStr(), nm = nowMin(), d = load();
     var own = Object.keys(d.tasks).map(function (k) { return d.tasks[k]; }).filter(function (t) { return t && !t.del && t.title && !t.k; });
@@ -165,8 +192,8 @@
       var s = ev.allDay ? -1 : (mins(ev.start) || 0), e = ev.end ? mins(ev.end) : null;
       items.push({ src: "cal", id: String(ev.id || ev.title + s), title: ev.title, allDay: !!ev.allDay, start: ev.start || "", end: ev.end || "", loc: ev.location || "", min: s, endMin: e, done: false });
     });
-    todays.forEach(function (t) { items.push({ src: "me", id: t.id, title: t.title, start: t.time || "", end: "", min: t.time ? mins(t.time) : null, endMin: null, done: !!t.done, carried: "", u: t.u || 0, subs: t.subs || [], note: t.note || "" }); });
-    carried.forEach(function (t) { items.push({ src: "me", id: t.id, title: t.title, min: null, done: !!t.done, carried: t.date, u: t.u || 0, subs: t.subs || [], note: t.note || "" }); });
+    todays.forEach(function (t) { items.push({ src: "me", id: t.id, title: t.title, start: t.time || "", end: "", min: t.time ? mins(t.time) : null, endMin: null, done: !!t.done, carried: "", u: t.u || 0, subs: t.subs || [], note: t.note || "", pil: t.pil, where: t.where || "", idea: t.idea || "" }); });
+    carried.forEach(function (t) { items.push({ src: "me", id: t.id, title: t.title, min: null, done: !!t.done, carried: t.date, u: t.u || 0, subs: t.subs || [], note: t.note || "", pil: t.pil, where: t.where || "", idea: t.idea || "" }); });
     (plan || []).forEach(function (p, i) { items.push({ src: "cl", id: "pl" + i, title: p.title, min: null, done: p.state === "done", state: p.state, mins: p.mins || null, u: i }); });
     var next = null;
     items.forEach(function (it) {
@@ -191,7 +218,7 @@
   }
 
   /* ---------- view ---------- */
-  var opts = { plan: [], openBoard: null, vwEl: null, afterPaint: null }, root = null, formState = { title: "", time: "", url: "" }, confirmOff = false, confirmTimer = null, flt = "all";
+  var formState = { url: "" }, confirmOff = false, confirmTimer = null;
   var SVG = {
     check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
     x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -201,39 +228,6 @@
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'
   };
   function icon(name, cls) { var s = h("span", { class: cls || "tdic", "aria-hidden": "true" }); s.innerHTML = SVG[name]; return s; }
-  function chip(src) { return h("span", { class: "tdl l-" + src, text: LBL[src] }); }
-
-  function ctxText(it) {
-    if (it.src === "cal") return (it.now ? "Now · " : "") + (it.allDay ? "All day" : range(it.start, it.end));
-    if (it.timed) return fmt12(it.start);
-    if (it.carried) return "From " + dateLabel(it.carried, { weekday: "short", month: "short", day: "numeric" });
-    if (it.src === "cl") return it.state === "done" ? "Done" : it.state === "doing" ? "Doing now" : "To do" + (it.mins ? " · " + it.mins + " min" : "");
-    return "";
-  }
-  function row(it) {
-    var cls = "tdr " + it.src + (it.done ? " done" : "") + (it.past ? " past" : "") + (it.now ? " now" : "") + (it.carried ? " late" : "");
-    var left, right = null;
-    if (it.src === "me") {
-      var id = "tk-" + it.id, cb = h("input", { type: "checkbox", id: id, "data-tk": it.id, "aria-label": it.title }); cb.checked = !!it.done;
-      left = h("span", { class: "tdc" }, [cb, h("span", { class: "tdbox", "aria-hidden": "true" }, [icon("check", "tdck")])]);
-      right = h("button", { type: "button", class: "tdx", "data-rm": it.id, "aria-label": "Remove " + it.title }, [icon("x")]);
-    } else if (it.src === "cl") {
-      left = h("span", { class: "tdc dot" + (it.done ? " ok" : ""), "aria-hidden": "true" }, [icon(it.done ? "check" : "spark")]);
-      right = h("button", { type: "button", class: "tdx go", "data-openboard": "1", "aria-label": "Open " + it.title + " on the Board" }, [icon("go")]);
-    } else {
-      left = h("span", { class: "tdc dot", "aria-hidden": "true" }, [icon("cal")]);
-    }
-    var top = h("span", { class: "tdtop" }, [h("span", { class: "tdt tn", text: ctxText(it) }), chip(it.src)]);
-    var bodyKids = [top, h("span", { class: "tdn", text: it.title }), it.loc ? h("span", { class: "tdm", text: it.loc }) : null];
-    var body = it.src === "me" ? h("label", { class: "tdb", "for": "tk-" + it.id }, bodyKids) : h("div", { class: "tdb" }, bodyKids);
-    return h("li", { class: cls, "data-src": it.src }, [left, body, right]);
-  }
-  function group(title, count, items, empty) {
-    var ul = h("ul", { class: "tdlist" });
-    items.forEach(function (it) { ul.appendChild(row(it)); });
-    if (!items.length) ul.appendChild(h("li", { class: "tdempty", text: empty }));
-    return h("section", { class: "tdg" }, [h("h2", { class: "tdh" }, [title, h("span", { class: "tdhn tn", text: String(count) })]), ul]);
-  }
   function calCard(M) {
     var kids = [];
     if (!M.connected) {
@@ -267,90 +261,29 @@
     }
     return h("section", { class: "tdcard tdcal" + (M.connected ? " on" : "") }, kids);
   }
-  function addForm() {
-    var title = h("input", { id: "tdTitle", class: "tdin", type: "text", maxlength: "200", autocomplete: "off", placeholder: "Add a task for today", "aria-label": "Task for today" });
-    title.value = formState.title;
-    var time = h("input", { id: "tdTime", class: "tdin tdtime", type: "time", "aria-label": "Time (optional)" }); time.value = formState.time;
-    return h("form", { class: "tdadd", "data-addform": "1", novalidate: true }, [title, time, h("button", { type: "submit", class: "tdbtn", "aria-label": "Add task" }, [icon("plus"), h("span", { text: "Add" })])]);
-  }
-  function ring(done, total) {
-    var R = 21, C = 2 * Math.PI * R, p = total ? Math.min(1, done / total) : 0;
-    var s = h("div", { class: "tdring" + (total && done >= total ? " full" : ""), role: "img", "aria-label": done + " of " + total + " done" });
-    s.innerHTML = '<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="' + R + '" class="rt"/><circle cx="26" cy="26" r="' + R + '" class="rp" stroke-dasharray="' + (C * p).toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 26 26)"/></svg>';
-    s.appendChild(h("span", { class: "tn", text: done + "/" + total }));
-    return s;
-  }
-  function seg(M) {
-    var defs = [["all", "All"], ["cal", "Calendar"], ["me", "Mine"], ["cl", "Claude"]];
-    return h("div", { class: "tdseg", role: "group", "aria-label": "Show" }, defs.map(function (d) {
-      return h("button", { type: "button", class: "tdsb" + (flt === d[0] ? " on" : ""), "data-flt": d[0], "aria-pressed": flt === d[0] ? "true" : "false" }, [h("span", { text: d[1] }), h("b", { class: "tn", text: String(M.counts[d[0]]) })]);
-    }));
-  }
-
-  function paint() {
-    if (!root || !root.isConnected) { root = document.querySelector("[data-tday]"); if (!root) return; }
-    var M = model(opts.plan || []), T = window.TALL;
-    var restore = T && T.grabFocus ? T.grabFocus() : null;
-    var focusId = document.activeElement && document.activeElement.id, selS = null, selE = null;
-    if (!T && focusId === "tdTitle") { selS = document.activeElement.selectionStart; selE = document.activeElement.selectionEnd; }
-    var U = T ? T.model({ plan: opts.plan || [] }) : null, kids = [];
-    if (T) {
-      /* One list for the day (tasks-all.js): the same card as on Home. The split by source is the card under it. */
-      var ctxFn = function () { return { plan: opts.plan || [] }; }, todayEl = h("section", { class: "tl-card", id: "tlToday" }), listsEl = h("section", { class: "tl-card", id: "tlLists" });
-      T.draw(todayEl, "today", ctxFn, { bare: true, title: "Today", pillarsHref: "home.html#hmPillars", calHref: "#tdCal" });
-      T.draw(listsEl, "lists", ctxFn, {});
-      kids.push(todayEl, listsEl);
-    } else {
-      var sched = M.sched.filter(function (it) { return flt === "all" || it.src === flt; });
-      var todo = M.todo.filter(function (it) { return flt === "all" || it.src === flt; });
-      kids.push(group("Scheduled", sched.length, sched, "Nothing scheduled today."), group("To do", todo.length, todo, "Nothing to do yet."));
-    }
-    var main = h("div", { class: "tdmain" }, kids);
-    var side = h("div", { class: "tdside", id: "tdCal" }, [calCard(M)]);
-    var head = h("header", { class: "tdhead" }, [
-      h("div", { class: "tdht" }, [h("h1", { text: "Today" }), h("p", { class: "sub", text: dateLabel(M.td, { weekday: "long", month: "long", day: "numeric" }) })]),
-      ring(U ? U.done : M.done, U ? U.total : M.total)
-    ]);
-    root.textContent = "";
-    root.appendChild(head);
-    if (!T) { root.appendChild(seg(M)); root.appendChild(addForm()); }
-    root.appendChild(h("div", { class: "tdbody" + (M.connected ? " conn" : "") }, [main, side]));
-    var st = M.status === "offline" ? (pending ? "Not saved to the cloud yet. Kept on this device." : "Offline. Showing the copy on this device.") : M.status === "saving" ? "Saving…" : "";
-    if (st) root.appendChild(h("p", { class: "tdfine tdst", role: "status", text: st }));
-    if (!T && focusId === "tdTitle") { var n = document.getElementById("tdTitle"); if (n) { n.focus(); try { n.setSelectionRange(selS, selE); } catch (e) {} } }
-    if (restore) restore();
-    if (opts.afterPaint) opts.afterPaint();
-  }
+  /* Every list is drawn by tasks-all.js and flow.js. */
+  function paint() { if (window.TALL) window.TALL.repaint(); }
 
   /* ---------- events ---------- */
   document.addEventListener("submit", function (e) {
     var f = e.target; if (!f || !f.closest || !f.closest("[data-tday]")) return;
     e.preventDefault();
-    if (f.hasAttribute("data-addform")) {
-      var t = document.getElementById("tdTitle").value, tm = document.getElementById("tdTime").value;
-      if (!t.trim()) { document.getElementById("tdTitle").focus(); return; }
-      formState.title = ""; formState.time = "";
-      addTask(t, tm);
-      var n = document.getElementById("tdTitle"); if (n) n.focus();
-    } else if (f.hasAttribute("data-calform")) {
+    if (f.hasAttribute("data-calform")) {
       var u = document.getElementById("tdUrl").value.trim();
       if (!ICLOUD.test(u)) { cal.msg = CAL_MSG.bad_url; cal.state = "err"; paint(); return; }
       cal.msg = ""; cal.events = []; cal.at = null; setUrl(u); refreshCal(true);
     }
   });
   document.addEventListener("input", function (e) {
-    var t = e.target; if (t && t.id === "tdTitle") formState.title = t.value; else if (t && t.id === "tdTime") formState.time = t.value; else if (t && t.id === "tdUrl") formState.url = t.value;
+    var t = e.target; if (t && t.id === "tdUrl") formState.url = t.value;
   });
   document.addEventListener("change", function (e) {
     var t = e.target; if (t && t.matches && t.matches("input[data-tk]")) toggle(t.getAttribute("data-tk"), t.checked);
   });
   document.addEventListener("click", function (e) {
-    var b = e.target.closest ? e.target.closest("[data-rm],[data-openboard],[data-calrefresh],[data-caloff],[data-flt]") : null;
+    var b = e.target.closest ? e.target.closest("[data-calrefresh],[data-caloff]") : null;
     if (!b || !b.closest("[data-tday]")) return;
-    if (b.hasAttribute("data-flt")) { flt = b.getAttribute("data-flt"); paint(); return; }
-    if (b.hasAttribute("data-rm")) removeTask(b.getAttribute("data-rm"));
-    else if (b.hasAttribute("data-openboard")) { if (opts.openBoard) opts.openBoard(); }
-    else if (b.hasAttribute("data-calrefresh")) refreshCal(true);
+    if (b.hasAttribute("data-calrefresh")) { evBy = {}; evAsk = {}; refreshCal(true); }
     else if (b.hasAttribute("data-caloff")) {
       if (!confirmOff) { confirmOff = true; clearTimeout(confirmTimer); confirmTimer = setTimeout(function () { confirmOff = false; paint(); }, 4000); paint(); return; }
       confirmOff = false; clearTimeout(confirmTimer);
@@ -358,25 +291,17 @@
       setUrl(""); paint();
     }
   });
-  listeners.push(function () { paint(); });
-  setInterval(function () { if (document.visibilityState === "visible" && root && root.isConnected) { paint(); if (Date.now() - calAt > 300000) refreshCal(); } }, 60000);
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { open(); refreshCal(); paint(); } });
+  setInterval(function () { if (document.visibilityState === "visible" && Date.now() - calAt > 300000) refreshCal(); }, 60000);
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { open(); if (pending) flush(); refreshCal(); paint(); } });
+  window.addEventListener("online", function () { if (pending) flush(); });
 
   window.TDAY = {
-    /* Called by tasks.js on every render. Returns the tab's container; the content is painted from saved state. */
-    view: function (o) {
-      opts = { plan: (o && o.plan) || [], openBoard: (o && o.openBoard) || null, vwEl: (o && o.vwEl) || null, afterPaint: (o && o.afterPaint) || null };
-      root = h("section", { class: "tdy", "data-tday": "1" });
-      load(); open(); if (window.TALL && window.TALL.start) window.TALL.start();
-      setTimeout(function () { if (root && root.isConnected) { paint(); refreshCal(); } }, 0);
-      return root;
-    },
-    /* For Home: no screen here, just the data. start() loads and syncs, model(plan) is today's list, on(fn) hears every change. */
+    /* No screen here, just the data. start() loads and syncs, model(plan) is today's list, on(fn) hears every change. */
     start: function () { load(); open(); refreshCal(); },
     model: function (plan) { return model(plan || []); },
     on: function (fn) { listeners.push(fn); },
-    toggle: toggle, add: addTask, addSub: addSub, toggleSub: toggleSub, removeSub: removeSub, remove: removeTask, restore: restoreTask, flag: flag, flags: flags, refresh: refreshCal, fmt12: fmt12, range: range, dateLabel: dateLabel, mins: mins,
+    toggle: toggle, add: addTask, update: updateTask, own: ownTasks, eventsOn: eventsOn, loadDays: loadDays, calCard: calCard, confirmOff: function () { return confirmOff; }, _events: function () { return evBy; }, addSub: addSub, toggleSub: toggleSub, removeSub: removeSub, remove: removeTask, restore: restoreTask, flag: flag, flags: flags, refresh: refreshCal, fmt12: fmt12, range: range, dateLabel: dateLabel, mins: mins,
     paint: paint, todayStr: todayStr, nowMin: nowMin, connected: function () { load(); return !!(doc.cal && doc.cal.url); }, calState: function () { return { state: cal.state, msg: cal.msg, at: cal.at, busy: !!cal.busy }; },
-    _state: function () { return { doc: load(), cal: cal, status: status }; }
+    unsaved: function () { return pending && status === "offline" && configured(); }, _state: function () { return { doc: load(), cal: cal, status: status }; }
   };
 })();

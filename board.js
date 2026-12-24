@@ -4,7 +4,7 @@
 window.BOARD = (function () {
   "use strict";
   var HOLD = 230, SLOP = 9, EDGE = 56;
-  var api = { slot: function () { return 0; }, move: function () {}, done: function () {} };
+  var api = { slot: function () { return 0; }, move: function () {}, asks: function () { return false; }, done: function () {} };
   var P = null, D = null, quiet = 0;
   var still = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
   var EASE = "cubic-bezier(.22,1.1,.36,1)";
@@ -78,8 +78,8 @@ window.BOARD = (function () {
     if (!D || D.settling) return;
     var d = D, to = d.over.dataset.stage, stage = !ok ? "" : d.onBin ? "Past client" : d.over !== d.home ? to : "";
     d.settling = true; cancelAnimationFrame(d.raf);
-    /* Closed asks which kind of deal it was, so the card waits at home until that is answered. */
-    if (!ok || stage === "Closed") { if (d.over !== d.home) { d.over.classList.remove("over"); d.over = d.home; put(d.home, d.next); } }
+    /* Some moves ask a question first (what they want, the deal, how it closed), so the card waits at home until that is answered. */
+    if (!ok || (stage && api.asks(d.id, stage))) { if (d.over !== d.home) { d.over.classList.remove("over"); d.over = d.home; put(d.home, d.next); } }
     var from = d.ghost.style.transform, r = d.card.getBoundingClientRect(), end = "translate3d(" + r.left + "px," + r.top + "px,0) rotate(0deg) scale(1)", a;
     if (stage === "Past client") a = anim(d.ghost, [{ transform: from, opacity: 1 }, { transform: from.replace(/scale\([^)]*\)/, "scale(.7)"), opacity: 0 }], 200);
     else a = anim(d.ghost, [{ transform: from }, { transform: end }], 280);

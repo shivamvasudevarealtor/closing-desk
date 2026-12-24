@@ -490,3 +490,14 @@ body.bd-on, body.bd-on * { cursor: grabbing !important; } body.bd-on .board { sc
 .toast button { margin-left: 12px; min-height: 36px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .bd-bin { animation: none; } }
 .toast { width: max-content; } .bd-ghost { transition: opacity .15s; } .bd-ghost.fade { opacity: .45; }
+
+/* pop-ups a pipeline move asks, and the deal in the profile */
+.sheet.ask { padding-bottom: 0; } @media (min-width: 700px) { .sheet.ask { max-width: 520px; } }
+.ask .lbl { margin-bottom: 6px; } .ask .stack { gap: 16px; }
+.ask-foot { position: sticky; bottom: 0; display: grid; gap: 8px; margin: 18px -16px 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--line); }
+.asub { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-bottom: 1px solid var(--line); font-size: 15px; } .asub.done span { text-decoration: line-through; color: var(--muted); }
+.asub button { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 20px; }
+.deal { margin-bottom: 10px; } .deal b { font-size: 16px; } .dsub { display: flex !important; flex-direction: row !important; align-items: center; gap: 12px; min-height: 44px; font-size: 15px; color: var(--ink); } .dsub input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--accent); } .dsub input:checked + span { text-decoration: line-through; color: var(--muted); }
+.ask .stack > label { display: grid; gap: 6px; } .ask input[type="date"] { max-width: 220px; } body:has(.sheet.ask) .toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
+.cost { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; margin-bottom: 8px; } .costfoot { justify-content: space-between; align-items: center; }
+.mline { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 15px; font-variant-numeric: tabular-nums; } .mline.sub { color: var(--muted); padding: 3px 0; font-size: 14px; } .mline.tot { border-top: 1px solid var(--line); margin-top: 6px; font-weight: 600; } .deal .note + .mline { margin-top: 6px; }

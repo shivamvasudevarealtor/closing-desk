@@ -633,7 +633,7 @@
       '<div><div class="lbl">Home type</div><div id="buyTypes"></div></div>' +
       '<div class="two"><label>Bedrooms (at least)<select class="field" id="buyBeds"><option value="">Any</option>' + [1, 2, 3, 4, 5].map(function (n) { return "<option>" + n + "</option>"; }).join("") + '</select></label><label>Timeline<select class="field" id="buyTime"><option value="">Not sure</option>' + BTIMES.map(function (t) { return "<option>" + esc(t) + "</option>"; }).join("") + "</select></label></div>" +
       '<div><div class="lbl">Pre-approval</div><div id="buyPre"></div></div>' +
-      '<label>Must-haves<textarea class="field" id="buyMust" rows="2" placeholder="Basement suite, 2-car garage, near a school"></textarea></label></div>';
+      '<label>Note<textarea class="field" id="buyMust" rows="2" placeholder="Basement suite, 2-car garage, near a school"></textarea></label></div>';
   }
   function refreshBuy(c) {
     var host = $("#shBuy"); if (!host) return;
@@ -792,7 +792,7 @@
   /* ---------- Pipeline ---------- */
   function pipeCard(c) {
     var p = pipeOf(c);
-    var b = c.buy || {}, extra = c.kind === "investor" ? "investor" : (p === "buyer" && (b.min || b.max) ? budgetText(b) : (p === "seller" && c.city ? c.city : ""));
+    var b = c.buy || {}, extra = colOf(c) === "Under contract" && c.deal ? c.deal.address + (waived(c) ? "" : " · conditions pending") : (p === "buyer" && (b.min || b.max) ? budgetText(b) : (c.kind === "investor" ? "investor" : (p === "seller" && c.city ? c.city : "")));
     return '<div class="pc" data-id="' + esc(c.id) + '">' +
       '<button class="main" type="button" aria-describedby="pipeHow" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + "</span></button></div>";
   }
@@ -828,6 +828,7 @@
       if (lst.length > shown.length) h += '<div class="more"><button type="button" data-act="pipemore" data-stage="' + esc(p + s) + '">Show 25 more</button> <span class="num">(' + (lst.length - shown.length) + " hidden)</span></div>";
       h += "</section>";
     });
+    startTasks();
     var old = document.querySelector("#view .board"), same = old && old.dataset.pipe === p && window.BOARD, was = same ? window.BOARD.rects() : null, left = same ? old.scrollLeft : 0, foc = same && document.activeElement && document.activeElement.closest(".board .pc[data-id]"), focId = foc ? foc.dataset.id : "";
     $("#view").innerHTML = h + "</div>";
     if (same) { var nb = document.querySelector("#view .board"); nb.style.scrollSnapType = "none"; nb.scrollLeft = left; if (focId) { var fx = nb.querySelector('.pc[data-id="' + CSS.escape(focId) + '"] .main'); if (fx) fx.focus({ preventScroll: true }); } window.BOARD.slide(was); requestAnimationFrame(function () { nb.style.scrollSnapType = ""; }); }
@@ -836,27 +837,164 @@
     var c = S.contacts.get(id), p = c && pipeOf(c); if (!p || !colOf(c)) return;
     if (stage === colOf(c)) return;
     if (stage !== "Past client" && PIPES[p].stages.indexOf(stage) < 0) return;
-    if (stage === "Closed") { openClose(id); return; }
-    var before = c.stage; setStage(id, stage);
-    toast(nm(c) + " moved to " + stage + ".", function () { save(id, { stage: before }); });
+    if (askFor(c, stage)) { openAsk(id, stage); return; }
+    commitMove(id, stage);
   }
-  function recordDeal(id, type, date) {
-    var c = S.contacts.get(id); if (!c) return;
-    var d = date || today(), deals = (S.settings.deals || []).concat([{ id: "d" + Date.now().toString(36), contact: c.id, name: nm(c), type: type, date: d }]);
-    saveSettings({ deals: deals });
-    var f = { stage: "Closed", next: addDays(today(), 14), log: [{ d: today(), t: "Closed: " + (type === "listing" ? "sold a listing" : "helped a buyer") }].concat(c.log || []).slice(0, 60) };
-    if (!c.kind) f.kind = type === "listing" ? "seller" : "buyer";
-    save(c.id, f);
+  /* Saves the new stage together with whatever the pop-up collected, in one go. Undo puts all of it back. */
+  function commitMove(id, stage, more, undoMore) {
+    var c = S.contacts.get(id), f = Object.assign({ stage: stage }, more || {}), was = {}; if (!c) return;
+    if (stage === "Closed") f.next = addDays(today(), 14);
+    if (stage === "Under contract" && c.stage === "Closed" && c.deal && c.deal.closed && !more) { /* reopened: stop counting it until it closes again */
+      var old = (S.settings.deals || []).filter(function (d) { return d.id === c.deal.rec; })[0];
+      f.deal = Object.assign({}, c.deal, { closed: "", rec: "" });
+      if (old) { dropDeal(old.id); undoMore = function () { saveSettings({ deals: (S.settings.deals || []).concat([old]) }); }; }
+    }
+    Object.keys(f).forEach(function (k) { was[k] = c[k] === undefined ? null : c[k]; });
+    save(id, f);
+    toast(nm(c) + " moved to " + stage + ".", function () { save(id, was); if (undoMore) undoMore(); });
   }
-  function openClose(id) {
-    var c = S.contacts.get(id); if (!c) return; var p = pipeOf(c);
-    $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="Mark closed"><div class="sheet-top"><h2>' + esc(nm(c)) + '</h2><button class="btn" type="button" data-act="closesheet">Cancel</button></div><div class="stack">' +
-      '<p class="note" style="margin:0">Record the deal so it counts toward your ' + esc(S.settings.goalYear) + ' goal. Pick one to finish.</p>' +
-      '<label>Closing date<input class="field" style="width:auto" id="clDate" type="date" value="' + today() + '"></label>' +
-      '<div class="chips"><button class="chip" type="button" data-act="closedeal" data-id="' + esc(id) + '" data-type="listing" aria-pressed="' + (p === "seller") + '">Sold a listing</button><button class="chip" type="button" data-act="closedeal" data-id="' + esc(id) + '" data-type="buyer" aria-pressed="' + (p !== "seller") + '">Helped a buyer</button></div>' +
-      '<p class="note" style="margin:0">Counts toward ' + esc(S.settings.goalYear) + " only if the date is in that year.</p></div></div></div>";
-    $("#veil").addEventListener("click", function (e) { if (e.target.id === "veil") closeSheet(); });
-    S.sheetId = "__close";
+
+  /* ---------- the questions a move asks ----------
+     Cold to Engaged (buyers): price range, type of home, a note. Saved in the Buyer profile (c.buy).
+     Into Under contract: address, resale or pre-con, conditions, closing date (c.deal), and sub-tasks.
+     The sub-tasks are one real task in Tasks and on Home, so a tick there or in the profile is the same tick. */
+  var TD = window.TDAY, COND = "Get conditions waived", AGREE = "Send Buyer's Agreement", A = null, tdOn = false;
+  function askFor(c, stage) {
+    if (!c) return ""; var p = pipeOf(c), col = colOf(c);
+    if (stage === "Closed") return c.deal && c.deal.closed ? "" : "close";
+    if (stage === "Under contract") return col === "Closed" && c.deal ? "" : "deal";
+    return p === "buyer" && (stage === "Engaged" || stage === "Searching") && (col === "Cold" || !col) ? "want" : "";
+  }
+  function startTasks() {
+    if (tdOn || !TD || !S.user) return; tdOn = true;
+    TD.on(function (kind) { if (kind !== "cal" && (S.tab === "pipeline" || S.sheetId)) scheduleRender(); }); TD.start();
+  }
+  function dealTask(c) { var id = c && c.deal && c.deal.task; return id && TD ? TD.own().filter(function (t) { return t.id === id; })[0] || null : null; }
+  function waived(c) { var t = dealTask(c), s = t && (t.subs || []).filter(function (x) { return x.title === COND; })[0]; return s ? !!s.done : (c.deal || {}).cond === "waived"; }
+  function pick(name, list, cur) { return '<div class="chips" role="group" aria-label="' + esc(name) + '">' + list.map(function (x) { return '<button class="chip" type="button" data-ask="' + esc(name) + '" data-v="' + esc(x[0]) + '" aria-pressed="' + ([].concat(cur).indexOf(x[0]) >= 0) + '">' + esc(x[1]) + "</button>"; }).join("") + "</div>"; }
+  function dropDeal(rec) { saveSettings({ deals: (S.settings.deals || []).filter(function (d) { return d.id !== rec; }) }); }
+  /* Dollars with cents: "12,500", "12.5k" and "$6.75" all work. NaN when it is not an amount, "" when empty. */
+  function amount(v) { var t = String(v || "").toLowerCase().replace(/[$,\s]/g, ""), m; if (!t) return ""; m = /^(\d*\.?\d+|\d+\.)(k?)$/.exec(t); return m ? Math.round(parseFloat(m[1]) * (m[2] ? 1000 : 1) * 100) / 100 : NaN; }
+  function cash(n) { n = Number(n) || 0; return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-CA", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); }
+  function spentTotal(list) { return Math.round((list || []).reduce(function (a, x) { return a + (Number(x.amt) || 0); }, 0) * 100) / 100; }
+  var COSTS = ["Dinners", "Coffee", "Closing gift"];
+  function costRow(x) { return '<div class="cost"><input class="field" data-cost="what" autocomplete="off" maxlength="60" aria-label="What it was for" placeholder="What for" value="' + esc(x.what || "") + '"><input class="field num" data-cost="amt" inputmode="decimal" autocomplete="off" aria-label="Amount in dollars" placeholder="$0" value="' + esc(x.amt || "") + '"></div>'; }
+  function readCosts() { return [].map.call(document.querySelectorAll("#akCosts .cost"), function (el) { return { what: el.children[0].value.trim(), amt: amount(el.children[1].value), el: el.children[1] }; }); }
+  function sumCosts() { $("#akTotal").textContent = "Total spent " + cash(spentTotal(readCosts())); }
+  /* stage "" means: only edit the details, from the profile. */
+  function openAsk(id, stage, back) {
+    var c = S.contacts.get(id); if (!c) return; startTasks();
+    var kind = stage ? askFor(c, stage) : (c.deal && c.deal.closed ? "close" : "deal"), who = c.first || nm(c), body, title;
+    if (kind === "want") {
+      var b = c.buy || {}; A = { kind: kind, types: (b.types || []).slice() };
+      title = "What is " + who + " looking for?";
+      body = '<div class="two"><label>Price from ($)<input class="field num" id="akMin" inputmode="decimal" autocomplete="off" placeholder="500k" value="' + esc(b.min || "") + '"></label><label>Price up to ($)<input class="field num" id="akMax" inputmode="decimal" autocomplete="off" placeholder="650k" value="' + esc(b.max || "") + '"></label></div>' +
+        '<div><div class="lbl">Type of home</div>' + pick("types", BTYPES.map(function (t) { return [t, t]; }), A.types) + "</div>" +
+        '<label>Note<textarea class="field" id="akNote" rows="3" placeholder="Area, bedrooms, garage, basement suite, timing">' + esc(b.must || "") + "</textarea></label>";
+    } else if (kind === "close") {
+      var x = c.deal || {}, rec = x.rec && (S.settings.deals || []).filter(function (r) { return r.id === x.rec; })[0], sp = (x.spent || []).slice();
+      COSTS.forEach(function (n) { if (!sp.some(function (y) { return y.what === n; })) sp.push({ what: n }); });
+      A = { kind: kind, type: rec ? rec.type : pipeOf(c) === "seller" ? "listing" : "buyer" };
+      title = stage ? "Closing " + who + "’s deal" : "Closed deal";
+      body = (x.address ? '<p class="note" style="margin:0">' + esc(x.address) + "</p>" : "") +
+        '<label>' + (x.close && stage ? "Closing date: still right?" : "Closing date") + '<input class="field" id="akClose" type="date" value="' + esc(x.closed || x.close || today()) + '"></label>' +
+        '<label>Gross commission ($)<input class="field num" id="akGross" inputmode="decimal" autocomplete="off" placeholder="12,500" value="' + esc(x.gross || "") + '"></label>' +
+        '<div><div class="lbl">What you spent on this deal</div><div id="akCosts">' + sp.map(costRow).join("") + '</div><div class="row costfoot"><button class="btn" type="button" data-ask="addcost">Add another</button><b id="akTotal" aria-live="polite"></b></div></div>' +
+        '<div><div class="lbl">Counts as</div>' + pick("type", [["buyer", "Helped a buyer"], ["listing", "Sold a listing"]], A.type) + "</div>";
+    } else {
+      var d = c.deal && !c.deal.closed ? c.deal : {}, t = d.task ? dealTask(c) : null;
+      A = { kind: kind, keep: d, build: d.build || "", cond: d.address || d.cond ? (waived(c) ? "waived" : "pending") : "pending", task: t ? t.id : "", gone: [],
+        subs: t ? (t.subs || []).map(function (s) { return { id: s.id, title: s.title, done: !!s.done }; }) : (pipeOf(c) === "buyer" ? [{ title: AGREE }] : []).concat([{ title: COND }]) };
+      title = stage ? who + " is under contract" : "Deal details";
+      body = '<label>Address<input class="field" id="akAddr" autocomplete="off" placeholder="123 Maple Street SW, Airdrie" value="' + esc(d.address || "") + '"></label>' +
+        '<div><div class="lbl">Home</div>' + pick("build", [["resale", "Resale"], ["precon", "Pre-con"]], A.build) + "</div>" +
+        '<div><div class="lbl">Conditions waived?</div>' + pick("cond", [["waived", "Yes"], ["pending", "Pending"]], A.cond) + "</div>" +
+        '<label>Closing date<input class="field" style="width:auto" id="akClose" type="date" value="' + esc(d.close || "") + '"></label>' +
+        '<div><div class="lbl">Sub-tasks</div><div id="akSubs"></div><div class="row" style="margin-top:8px"><input class="field" style="flex:1;min-width:0" id="akSub" autocomplete="off" placeholder="Add a sub-task" aria-label="Add a sub-task"><button class="btn" type="button" data-ask="addsub">Add</button></div></div>';
+    }
+    Object.assign(A, { id: id, stage: stage, back: !!back });
+    $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet act ask" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="sheet-top"><h2>' + esc(title) + '</h2><button class="btn" type="button" data-ask="cancel">Cancel</button></div><div class="stack">' + body +
+      '</div><div class="ask-foot"><button class="btn primary" type="button" data-ask="save">' + (stage ? "Save and move to " + esc(stage) : "Save") + "</button>" + (stage && kind !== "close" ? '<button class="btn" type="button" data-ask="skip">Skip for now</button>' : "") + "</div></div></div>";
+    S.sheetId = "__ask"; drawAskSubs(); $("#toastHost").innerHTML = "";
+    if (kind === "close") { sumCosts(); $("#akCosts").addEventListener("input", sumCosts); }
+    $("#veil").addEventListener("click", askClick);
+    $("#veil").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "akSub") { e.preventDefault(); addAskSub(); } });
+  }
+  function drawAskSubs() {
+    var host = $("#akSubs"); if (!host) return;
+    host.innerHTML = A.subs.map(function (s, i) { return '<div class="asub' + (s.done ? " done" : "") + '"><span>' + esc(s.title) + '</span><button type="button" data-ask="rmsub" data-v="' + i + '" aria-label="Remove ' + esc(s.title) + '">&times;</button></div>'; }).join("") || '<span class="note">None yet.</span>';
+  }
+  function addAskSub() { var el = $("#akSub"), v = el.value.trim(); if (!v) return; A.subs.push({ title: v.slice(0, 200) }); el.value = ""; drawAskSubs(); el.focus(); }
+  function askClick(e) {
+    if (e.target.id === "veil") { endAsk(); return; }
+    var b = e.target.closest("[data-ask]"); if (!b || !A) return; var k = b.dataset.ask, v = b.dataset.v;
+    if (k === "cancel") endAsk();
+    else if (k === "skip") { var id = A.id, st = A.stage; endAsk(function () { commitMove(id, st); }); }
+    else if (k === "save") saveAsk();
+    else if (k === "addsub") addAskSub();
+    else if (k === "addcost") { $("#akCosts").insertAdjacentHTML("beforeend", costRow({})); $("#akCosts").lastElementChild.firstElementChild.focus(); }
+    else if (k === "rmsub") { var gone = A.subs.splice(+v, 1)[0]; if (gone && gone.id) A.gone.push(gone.id); drawAskSubs(); }
+    else {
+      if (k === "types") { var i = A.types.indexOf(v); if (i < 0) A.types.push(v); else A.types.splice(i, 1); }
+      else if (k === "type") A.type = v;
+      else if (k === "build") A.build = A.build === v ? "" : v;
+      else if (k === "cond") {
+        A.cond = v; var row = A.subs.filter(function (s) { return s.title === COND; })[0];
+        if (v === "pending") { if (row) row.done = false; else A.subs.push({ title: COND }); } else if (row) { if (row.id) row.done = true; else A.subs.splice(A.subs.indexOf(row), 1); }
+        drawAskSubs();
+      }
+      b.parentNode.querySelectorAll("[data-ask]").forEach(function (x) { x.setAttribute("aria-pressed", String([].concat(A[k]).indexOf(x.dataset.v) >= 0)); });
+    }
+  }
+  function endAsk(then) { var a = A; A = null; closeSheet(); if (then) then(); if (a && a.back) openSheet(a.id); }
+  function saveAsk() {
+    var a = A, c = S.contacts.get(a.id), f = {}, undoTask = null; if (!c) { endAsk(); return; }
+    if (a.kind === "want") {
+      var lo = money($("#akMin").value), hi = money($("#akMax").value), note = $("#akNote").value.trim();
+      if (!lo && !hi && !a.types.length && !note) { toast("Add at least one detail, or tap Skip for now."); return; }
+      if (lo && hi && lo > hi) { toast("The first price is higher than the second."); $("#akMin").focus(); return; }
+      f.buy = Object.assign({ areas: "", beds: "", time: "", pre: "" }, c.buy || {}, { min: lo, max: hi, types: a.types, must: note });
+    } else if (a.kind === "close") {
+      var on = $("#akClose").value, gross = amount($("#akGross").value), costs = readCosts(), bad = costs.filter(function (x) { return x.amt !== x.amt; })[0], d0 = c.deal || {}, list = S.settings.deals || [];
+      if (!on) { toast("Add the closing date."); $("#akClose").focus(); return; }
+      if (gross !== gross || bad) { toast("Type amounts as numbers, like 12500."); (gross !== gross ? $("#akGross") : bad.el).focus(); return; }
+      costs = costs.filter(function (x) { return x.amt; }).map(function (x) { return { what: x.what || "Other", amt: x.amt }; });
+      var facts = { type: a.type, date: on, address: d0.address || "", gross: gross, spent: costs }, rid = d0.rec || "d" + Date.now().toString(36);
+      if (a.stage) {
+        saveSettings({ deals: list.concat([Object.assign({ id: rid, contact: c.id, name: nm(c) }, facts)]) }); undoTask = function () { dropDeal(rid); };
+        f.log = [{ d: today(), t: "Closed: " + (a.type === "listing" ? "sold a listing" : "helped a buyer") + (d0.address ? ", " + d0.address : "") }].concat(c.log || []).slice(0, 60);
+        if (!c.kind) f.kind = a.type === "listing" ? "seller" : "buyer";
+      } else saveSettings({ deals: list.map(function (r) { return r.id === rid ? Object.assign({}, r, facts) : r; }) });
+      f.deal = Object.assign({ address: "", build: "", cond: "", task: "" }, d0, { close: on, closed: on, rec: rid, gross: gross, spent: costs });
+    } else {
+      var addr = $("#akAddr").value.trim(); if (!addr) { toast(a.stage ? "Add the address, or tap Skip for now." : "Add the address."); $("#akAddr").focus(); return; }
+      if ($("#akSub").value.trim()) addAskSub(); /* typed but not added yet: keep it */
+      var tid = a.task, name = nm(c) + ": under contract";
+      if (TD) {
+        if (tid) {
+          a.gone.forEach(function (x) { TD.removeSub(tid, x); });
+          a.subs.forEach(function (s) { if (s.id) TD.toggleSub(tid, s.id, !!s.done); else TD.addSub(tid, s.title); });
+        } else if (a.subs.length) { tid = TD.add(name, "", TD.todayStr(), { pil: "pro", steps: a.subs.map(function (s) { return s.title; }) }) || ""; undoTask = function () { TD.remove(tid); }; }
+      }
+      f.deal = { gross: a.keep.gross || "", spent: a.keep.spent || [], address: addr, build: a.build, cond: a.cond, close: $("#akClose").value, task: tid || "" };
+    }
+    endAsk(function () { if (a.stage) commitMove(a.id, a.stage, f, undoTask); else { save(a.id, f); toast("Saved."); } });
+  }
+  function moneyRows(d) {
+    var tot = spentTotal(d.spent), row = function (a, b, cls) { return '<div class="mline ' + (cls || "") + '"><span>' + esc(a) + "</span><span>" + esc(b) + "</span></div>"; };
+    return row("Gross commission", d.gross ? cash(d.gross) : "Not added yet") + (d.spent || []).map(function (x) { return row(x.what, "-" + cash(x.amt), "sub"); }).join("") + (d.gross && tot ? row("After what you spent", cash(d.gross - tot), "tot") : "");
+  }
+  function dealInfo(c) {
+    var d = c.deal, t = dealTask(c), h = "";
+    if (!d) h = c.stage === "Under contract" ? '<button class="btn primary" type="button" data-act="dealedit" style="margin:0 8px 10px 0">Add the deal details</button>' : "";
+    else {
+      var facts = [{ resale: "Resale", precon: "Pre-con" }[d.build], d.closed ? "" : waived(c) ? "Conditions waived" : "Conditions pending", d.closed ? (d.closed > today() ? "Closing " : "Closed ") + fdate(d.closed) : d.close ? "Closing " + fdate(d.close) : "No closing date"].filter(Boolean);
+      h = '<div class="card deal"><b>' + esc(d.address || "Address not added") + '</b><div class="note">' + esc(facts.join(" · ")) + "</div>" + (d.closed ? moneyRows(d) : "") +
+        (t ? (t.subs || []).filter(function (s) { return !d.closed || !s.done; }).map(function (s) { return '<label class="dsub"><input type="checkbox" data-dsub="' + esc(s.id) + '"' + (s.done ? " checked" : "") + "><span>" + esc(s.title) + "</span></label>"; }).join("") : "") +
+        '<div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="dealedit">Edit details</button></div></div>';
+    }
+    /* deals closed before this one stay listed */
+    return h + (S.settings.deals || []).filter(function (r) { return r.contact === c.id && !(d && d.rec && d.rec === r.id); }).map(function (r) { return '<p class="note" style="margin:0 0 8px">' + esc(["Earlier: " + fdate(r.date), r.address, r.gross ? cash(r.gross) + " gross" : ""].filter(Boolean).join(" · ")) + "</p>"; }).join("");
   }
   function addToPipe(id, p) {
     var c = S.contacts.get(id); if (!c) return;
@@ -1025,7 +1163,7 @@
     var st = S.settings, deals = (st.deals || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     var h = scorecardCard() + '<div class="card stack"><h2>Goals</h2><div class="two"><label>Listings<input class="field num" id="gList" type="number" min="0" value="' + st.listingsGoal + '"></label><label>Buyers<input class="field num" id="gBuy" type="number" min="0" value="' + st.buyersGoal + '"></label></div><div class="two"><label>Goal year<input class="field num" id="gYear" type="number" min="2026" value="' + st.goalYear + '"></label><label>Daily list size<input class="field num" id="gCap" type="number" min="1" max="100" value="' + st.dailyCap + '"></label></div><p class="note" style="margin:0">Deals count toward a goal when you mark a contact closed with a date in the goal year.</p></div>';
     h += '<div class="card stack" style="margin-top:12px"><h2>Follow-up rhythm</h2><table class="rh"><tr><th>Temperature</th><th>Next follow-up</th></tr>' + TEMPS.map(function (t) { return "<tr><td>" + pill(t) + "</td><td>" + RHYTHM_LABEL[t] + "</td></tr>"; }).join("") + '<tr><td>Closed</td><td>after 2 weeks</td></tr><tr><td>Past client</td><td>every 3 months</td></tr></table><p class="note" style="margin:0">Logging a touch sets the next date from this rhythm. No answer retries in 3 days.</p></div>';
-    h += '<div class="card stack" style="margin-top:12px"><h2>Closed deals</h2>' + (deals.length ? deals.map(function (d) { return '<div class="row" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="muted">' + (d.type === "listing" ? "listing" : "buyer") + ", " + esc(fdate(d.date)) + '</span></span><button class="btn small danger" type="button" data-act="deldeal" data-id="' + esc(d.id) + '">Remove</button></div>'; }).join("") : '<p class="note" style="margin:0">No deals yet. Open a contact and tap Mark closed.</p>') + "</div>";
+    h += '<div class="card stack" style="margin-top:12px"><h2>Closed deals</h2>' + (deals.length ? deals.map(function (d) { return '<div class="row" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="muted">' + (d.type === "listing" ? "listing" : "buyer") + ", " + esc(fdate(d.date)) + (d.gross ? ", " + esc(cash(d.gross)) + " gross" : "") + '</span></span><button class="btn small danger" type="button" data-act="deldeal" data-id="' + esc(d.id) + '">Remove</button></div>'; }).join("") : '<p class="note" style="margin:0">No deals yet. Open a contact and tap Mark closed.</p>') + "</div>";
     h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><button class="btn primary" type="button" data-act="backup">Download backup (.json)</button><p class="note" style="margin:0">It has everything, including your private notes, so keep that file somewhere safe.</p><div class="sec-lbl">Restore a backup</div>' + restoreCard() + "</div>";
     var unseen = unseenCount();
     h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new' + (unseen ? " (" + (unseen > 9 ? "9+" : unseen) + ")" : "") + '</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
@@ -1057,6 +1195,7 @@
       '<div class="two" style="margin-top:8px"><label>City<input class="field" id="shCity" value="' + esc(c.city) + '"></label><label>Province<select class="field" id="shProv">' + PROVS.map(function (p) { return "<option" + (p === c.province ? " selected" : "") + ">" + esc(p) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="sec-lbl">Stage</div><div id="shStage"></div><div class="sec-lbl">Temperature</div><div id="shTemp"></div><div class="sec-lbl">Type</div><div id="shKind"></div><div class="note" id="shPipe" style="margin-top:6px"></div>' +
       '<div class="sec-lbl">Next follow-up</div><div class="row"><input class="field" style="width:auto" id="shNext" type="date" value="' + esc(c.next) + '"><div id="shQuick" class="row"></div></div><div class="note" id="shLast2"></div>' +
+      '<div class="sec-lbl">Deal</div><div id="shDealInfo"></div><div id="shDeal"></div>' +
       '<div class="sec-lbl">Buyer profile</div><div id="shBuy"></div>' +
       '<div class="sec-lbl">Moments</div><div class="two"><label>Birthday<input class="field" id="shBday" type="date"></label><label>Closed with me<input class="field" id="shClose" type="date"></label></div><div class="note">Birthday year does not matter. These show on Clients the week they happen.</div>' +
       '<div class="sec-lbl">Family</div><div id="shFamily"></div><div class="card stack" style="margin-top:8px"><div class="two"><label>Name<input class="field" id="famName" placeholder="Shveta"></label><label>Relationship<select class="field" id="famRel">' + FAMRELS.map(function (r) { return "<option>" + esc(r) + "</option>"; }).join("") + '</select></label></div><div class="row" style="align-items:flex-end"><label style="flex:1;min-width:0">Birthday<input class="field" id="famBday" type="date"></label><button class="btn" type="button" data-act="addfam">Add</button></div><div class="note">Year does not matter. Their birthdays show on Today the week they happen, with a message to this contact.</div></div>' +
@@ -1064,7 +1203,6 @@
       '<div class="sec-lbl">Tags</div><div id="shTags" class="chips"></div><div class="row" style="margin-top:8px"><input class="field" style="flex:1" id="shTagIn" placeholder="Add a tag, like type:buyer"><button class="btn small" type="button" data-act="addtag">Add</button></div>' +
       '<div class="sec-lbl">Notes (private)</div><textarea class="field" id="shNotes">' + esc(c.notes) + "</textarea>" +
       '<div class="sec-lbl">History</div><div class="row"><select class="field" style="width:auto" id="shLogType" aria-label="Type of touch"><option>Call</option><option>Text</option><option>WhatsApp</option><option>Email</option><option>Meeting</option><option>Note</option></select><input class="field" style="flex:1" id="shLogIn" placeholder="What happened?"><button class="btn small" type="button" data-act="addlog">Log</button></div><div id="shLog" style="margin-top:6px"></div>' +
-      '<div class="sec-lbl">Deal</div><div id="shDeal"></div>' +
       '<div class="sec-lbl">Other</div><div id="shOther" class="note"></div><div class="row" style="margin-top:14px" id="shDanger"></div>' +
       "</div></div>";
     $("#shName").textContent = nm(c);
@@ -1149,7 +1287,7 @@
     if (!f.phone && !f.email) { toast("Type a phone or an email"); var fx = pi || ei; if (fx) fx.focus(); return; }
     f.tags = tags; save(c.id, f); toast("Saved");
   }
-  function closeSheet() { S.sheetId = null; S.actId = null; S.dealMode = false; S.confirmDelete = false; $("#sheetHost").innerHTML = ""; scheduleRender(); }
+  function closeSheet() { S.sheetId = null; S.actId = null; S.confirmDelete = false; $("#sheetHost").innerHTML = ""; scheduleRender(); }
   function refreshSheetParts() {
     var c = S.contacts.get(S.sheetId); if (!c || !$("#shStage")) return;
     var cap = function (s) { return s[0].toUpperCase() + s.slice(1); };
@@ -1168,9 +1306,8 @@
     $("#shLast2").textContent = c.lastTouch ? "Last touch " + fdate(c.lastTouch) + ". " + (c.next ? diff(today(), c.next) + " days until next." : "") : "No touches logged yet.";
     $("#shTags").innerHTML = (c.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '<button type="button" data-act="rmtag" data-t="' + esc(t) + '" aria-label="Remove tag ' + esc(t) + '">&times;</button></span>'; }).join("") || '<span class="note">No tags</span>';
     $("#shLog").innerHTML = (c.log || []).map(function (l) { return '<div class="logrow"><span class="d">' + esc(fdate(l.d)) + "</span><span>" + esc(l.t) + "</span></div>"; }).join("") || '<span class="note">Nothing logged yet.</span>';
-    $("#shDeal").innerHTML = S.dealMode
-      ? '<div class="card stack"><div class="chips"><button class="chip" type="button" data-act="deal" data-type="listing">Sold a listing</button><button class="chip" type="button" data-act="deal" data-type="buyer">Helped a buyer</button></div><label>Closing date<input class="field" style="width:auto" id="shDealDate" type="date" value="' + today() + '"></label><p class="note" style="margin:0">Counts toward ' + S.settings.goalYear + " only if the date is in that year.</p></div>"
-      : '<button class="btn" type="button" data-act="dealmode">Mark closed</button>';
+    startTasks(); var di = dealInfo(c), dh = $("#shDealInfo"); if (dh.dataset.sig !== di) { dh.dataset.sig = di; dh.innerHTML = di; }
+    $("#shDeal").innerHTML = c.deal && c.deal.closed ? "" : '<button class="btn" type="button" data-act="dealmode">Mark closed</button>';
     $("#shOther").innerHTML = "Source: " + esc(c.source || "none") + (c.added ? " | Added " + esc(fdate(c.added)) : "") + (c.other ? "<br>Other numbers and emails: " + esc(c.other) : "") + (c.flags ? "<br>Flags: " + esc(c.flags) : "");
     updateWa();
     if (window.CDMailUI && $("#shMail")) window.CDMailUI.contactPart(c);
@@ -1235,7 +1372,7 @@
     var el = e.target.closest("[data-open],[data-act],[data-set],[data-tab]"); if (!el) return;
     if (el.dataset.tab) { setTab(el.dataset.tab); return; }
     if (el.dataset.open) { openSheet(el.dataset.open); return; }
-    if (el.dataset.set) { var id = S.sheetId, k = el.dataset.set, v = el.dataset.v; if (k === "stage") setStage(id, v); else if (k === "temp") { var c = S.contacts.get(id), cap = addDays(today(), RHYTHM[v]), f = { temp: v }; if (!c.next || c.next > cap) f.next = cap; save(id, f); } else if (k === "kind") { var kc = S.contacts.get(id); save(id, kindFields(kc, v === kc.kind ? "" : v)); } else if (k === "btype") { var bb = readBuy(S.contacts.get(id)), ti = bb.types.indexOf(v); if (ti >= 0) bb.types.splice(ti, 1); else bb.types.push(v); save(id, { buy: bb }); } else if (k === "bpre") { var bp = readBuy(S.contacts.get(id)); bp.pre = bp.pre === v ? "" : v; save(id, { buy: bp }); } return; }
+    if (el.dataset.set) { var id = S.sheetId, k = el.dataset.set, v = el.dataset.v; if (k === "stage") { var sc = S.contacts.get(id), sl = colOf(sc); if (v === sl) return; if (askFor(sc, v)) openAsk(id, v, true); else if (sl === "Closed" && v === "Under contract") commitMove(id, v); else setStage(id, v); } else if (k === "temp") { var c = S.contacts.get(id), cap = addDays(today(), RHYTHM[v]), f = { temp: v }; if (!c.next || c.next > cap) f.next = cap; save(id, f); } else if (k === "kind") { var kc = S.contacts.get(id); save(id, kindFields(kc, v === kc.kind ? "" : v)); } else if (k === "btype") { var bb = readBuy(S.contacts.get(id)), ti = bb.types.indexOf(v); if (ti >= 0) bb.types.splice(ti, 1); else bb.types.push(v); save(id, { buy: bb }); } else if (k === "bpre") { var bp = readBuy(S.contacts.get(id)); bp.pre = bp.pre === v ? "" : v; save(id, { buy: bp }); } return; }
     var a = el.dataset.act, id2 = el.dataset.id;
     if (a === "backup") exportBackup();
     else if (a === "match") openMatch();
@@ -1288,9 +1425,8 @@
     else if (a === "addtag") { var inp = $("#shTagIn"), tg = cleanTag(inp.value); var c3 = S.contacts.get(S.sheetId); if (tg && (c3.tags || []).indexOf(tg) < 0) save(S.sheetId, { tags: (c3.tags || []).concat([tg]) }); inp.value = ""; }
     else if (a === "rmtag") { var c4 = S.contacts.get(S.sheetId); save(S.sheetId, { tags: (c4.tags || []).filter(function (x) { return x !== el.dataset.t; }) }); }
     else if (a === "addlog") { var li = $("#shLogIn"); logNote(S.sheetId, li.value, $("#shLogType").value); li.value = ""; }
-    else if (a === "dealmode") { S.dealMode = true; refreshSheetParts(); }
-    else if (a === "deal") { recordDeal(S.sheetId, el.dataset.type, ($("#shDealDate") || {}).value); S.dealMode = false; toast("Marked closed"); refreshSheetParts(); }
-    else if (a === "closedeal") { var cdv = ($("#clDate") || {}).value || today(); recordDeal(id2, el.dataset.type, cdv); toast("Marked closed"); closeSheet(); }
+    else if (a === "dealedit") openAsk(S.sheetId, "", true);
+    else if (a === "dealmode") openAsk(S.sheetId, "Closed", true);
     else if (a === "pipe") { S.pipe = el.dataset.v === "seller" ? "seller" : "buyer"; try { localStorage.setItem("cd.pipe", S.pipe); } catch (e) {} render(); }
     else if (a === "pickopen") openPick();
     else if (a === "bell") openNews();
@@ -1326,13 +1462,16 @@
     else if (t.id === "pkQ") { clearTimeout(qTimer); qTimer = setTimeout(renderPickResults, 120); }
     else if (t.id === "mPrice" || t.id === "mArea") { clearTimeout(qTimer); qTimer = setTimeout(renderMatchResults, 150); }
   });
+  document.addEventListener("change", function (e) {
+    var t = e.target, c = t.dataset && t.dataset.dsub && S.contacts.get(S.sheetId); if (c && c.deal) TD.toggleSub(c.deal.task, t.dataset.dsub, t.checked);
+  });
   /* Pipeline: board.js moves the card on screen, this saves it. */
   if (window.BOARD) Object.assign(window.BOARD.api, {
     slot: function (id, stage) { /* where the card will sort to in that column */
       var c = S.contacts.get(id), p = c && pipeOf(c); if (!c) return 0; var me = Object.assign({}, c, { stage: stage });
       return all().filter(function (x) { return x.id !== id && pipeOf(x) === p && colOf(x) === stage; }).concat([me]).sort(byPriority).indexOf(me);
     },
-    move: moveCard, done: scheduleRender
+    move: moveCard, asks: function (id, stage) { return !!askFor(S.contacts.get(id), stage); }, done: scheduleRender
   });
   /* Without a mouse or finger: Shift and an arrow key moves the card you are on. */
   document.addEventListener("keydown", function (e) {

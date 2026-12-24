@@ -54,7 +54,7 @@ More > **Restore a backup** > choose your `closing-desk-backup-....json`. Goals 
 - **700 to 1023px** (tablet held upright, such as the Galaxy Tab S7 FE): the bottom bar stays. Content gets wider, the Board is a 2 by 2 grid, due cards and Everyone rows go two across.
 - **1024 to 1359px** (tablet on its side, small laptops): the bottom bar becomes a slim left rail (icon over label). Four Board columns, each scrolling on its own.
 - **1360px and up** (laptops, desktops): a full left sidebar with the Realtor OS name.
-- Clients (Due today) has a `tdgrid` wrapper: the list on the left, the numbers panel on the right. On a phone it is just stacked, as before.
+- Clients (Due today) has a `tdgrid` wrapper: the list on the left, the numbers panel on the right. On a phone it is just stacked, as before. The **Spotlight Card** (v2.14) shows one person large: from 1180 px it sits between the list and the numbers and a tap on a name fills it; below that the next person is a card on top and a row opens the box.
 - The nav markup has a `.sb` brand block that only shows on wide screens. Each page's `<body>` has a class (`pg-clients`, `pg-board`, `pg-dash`) so wide.css can place the top buttons beside each heading.
 
 ## Email setup (v1.5, about 20 minutes, once)

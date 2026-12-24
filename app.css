@@ -447,3 +447,20 @@ button, a.lnk, .btn { transition: background-color .15s, border-color .15s, tran
 .cu-go, .cu-out { display: flex; gap: 8px; flex-wrap: wrap; }
 .cu-go .btn, .cu-out .btn { flex: 1 1 auto; min-height: 40px; }
 .cu-kind { gap: 6px; }
+
+/* the Spotlight Card (v2.14): one person, large */
+.spot-eye { margin: 0; font-size: 13px; font-weight: 600; color: var(--accent); }
+.spotn { padding: 18px; margin: 14px 0 6px; }
+.spot-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; }
+.spotn h2 { font-size: 30px; font-weight: 400; line-height: 1.15; letter-spacing: -.02em; margin-top: 8px; overflow-wrap: anywhere; }
+.spot-go { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.spot-go .btn { flex: 1 1 auto; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.spot-go .btn:not(.primary) { color: var(--ink); }
+.spotc { padding: 24px; }
+.spotc .act-top { margin: 10px 0 14px; gap: 16px; }
+.spotc .act-top .av { width: 60px; height: 60px; font-size: 19px; }
+.spotc .act-top h2 { font-size: 36px; font-weight: 300; letter-spacing: -.03em; line-height: 1.08; }
+.spotc .act-sub { font-size: 15px; margin-top: 6px; }
+.spotc .act-reach .lnk { min-height: 44px; }
+.spotc .chip { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.crow.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }

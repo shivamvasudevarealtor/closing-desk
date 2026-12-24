@@ -130,3 +130,11 @@
 @media (min-width: 1500px) {
   .tdgrid .stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Clients with the Spotlight Card: list, card, numbers */
+@media (min-width: 1180px) {
+  .tdgrid.spot { grid-template-columns: minmax(270px, .85fr) minmax(0, 1.3fr) minmax(250px, .75fr); gap: 20px; }
+  .tdgrid.spot .stack { display: flex; }
+  .spotcol { position: sticky; top: 20px; min-width: 0; }
+  .spotc { max-height: calc(100vh - 40px); overflow-y: auto; }
+}

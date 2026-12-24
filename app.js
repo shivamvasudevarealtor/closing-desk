@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.13.0";
+  var APP_VERSION = "2.14.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,12 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.14.0", date: "2026-12-24", title: "Spotlight Card on Clients", items: [
+      "On a computer, Clients > Due today shows one person in a big card beside your list. Tap a name to put them in it.",
+      "Log how it went and the card moves on to the next person.",
+      "On a phone, the next person to reach is on top with Call, WhatsApp and Log.",
+      "New Year wishes: your Instagram in the signature is now a link people can tap."
+    ] },
     { v: "2.13.0", date: "2026-12-24", title: "Home: pillars and calendar first", items: [
       "Home now leads with your five pillars and your calendar. Events and tasks share one list, two lines each.",
       "The big contact card is gone. People to reach is a short list with a call button on each row.",
@@ -809,10 +815,12 @@
   function renderToday() {
     var due = dueList(), cap = S.settings.dailyCap || 15, shown = S.showAllDue ? due : due.slice(0, cap), h = clientsSeg("today");
     /* tdgrid: one column on a phone; the list and a numbers panel side by side on a laptop or tablet */
-    h += '<div class="tdgrid"><div class="tdmain">';
+    var wideSpot = spotOn(), spot = wideSpot ? spotWho() : spotNext(), lead = !wideSpot && spot;
+    h += '<div class="tdgrid' + (wideSpot && spot ? " spot" : "") + '"><div class="tdmain">';
+    if (lead) h += spotCard(lead);
     h += leadsSection();
     if (due.length) {
-      h += '<section class="csec" id="dueSec" aria-label="Due"><div class="sec"><h2>Due today</h2><span class="meta num">' + shown.length + " of " + due.length + " due</span></div><div class=\"clist\">" + shown.map(function (c) { return crow(c, "due"); }).join("") + "</div></section>";
+      h += '<section class="csec" id="dueSec" aria-label="Due"><div class="sec"><h2>Due today</h2><span class="meta num">' + shown.length + " of " + due.length + " due</span></div><div class=\"clist\">" + shown.filter(function (c) { return !lead || c.id !== lead.id || shown.length === 1; }).map(function (c) { return crow(c, "due"); }).join("") + "</div></section>";
       if (due.length > shown.length) h += '<p class="more"><button type="button" data-act="showall">Show all ' + due.length + " due</button> (your daily list is capped at " + cap + ")</p>";
     } else {
       var up = all().filter(function (c) { return c.stage !== "Dead" && c.next; }).sort(function (a, b) { return a.next.localeCompare(b.next) || byPriority(a, b); }).slice(0, 8);
@@ -821,13 +829,21 @@
     }
     h += momentsCard();
     /* Numbers go under the list (a side panel on a wide screen). The Board shows them first. */
-    h += '</div><aside class="tdside">';
+    h += "</div>" + (wideSpot && spot ? '<div class="spotcol" id="spotHere"></div>' : "") + '<aside class="tdside">';
     h += '<div class="sec" style="margin-top:18px"><h2>Your numbers</h2><a class="lnk ghost" href="home.html">Open Home</a></div>';
     h += osCard();
     h += '<div class="score">' + scoreCard(S.settings.goalYear + " listings", dealCount("listing"), S.settings.listingsGoal) + scoreCard(S.settings.goalYear + " buyers", dealCount("buyer"), S.settings.buyersGoal) + "</div>";
     h += weekCard();
     h += "</aside></div>";
+    /* The card itself is kept across redraws, so a note you are typing is never lost. */
+    var ae = document.activeElement, keep = ae && spotEl && spotEl.contains(ae) ? ae : null, rowId = ae && ae.classList && ae.classList.contains("crow-b") ? ae.dataset.id : "";
+    var at = keep && keep.tagName === "INPUT" ? [keep.selectionStart, keep.selectionEnd] : null;
     $("#view").innerHTML = h;
+    if (wideSpot && spot) {
+      paintSpot();
+      if (keep && spotEl.contains(keep)) { keep.focus({ preventScroll: true }); if (at) try { keep.setSelectionRange(at[0], at[1]); } catch (e) {} }
+      else if (rowId) document.querySelectorAll("#view .crow-b").forEach(function (b) { if (b.dataset.id === rowId) b.focus({ preventScroll: true }); });
+    }
   }
 
   /* ---------- Pipeline ---------- */
@@ -1118,16 +1134,53 @@
     refreshSheetParts(); $("#veil").addEventListener("click", function (e) { if (e.target.id === "veil") closeSheet(); });
     $(".sheet").scrollTop = 0;
   }
+  /* What the box and the Spotlight Card share: contact buttons, outcome, type, note, profile. */
+  function actBody(id) {
+    return '<div id="actReach" class="reach act-reach"></div><div id="actAdd"></div>' +
+      '<div class="sec-lbl">How did it go?</div><div class="outcomes act-out"><button type="button" data-act="talked" data-id="' + esc(id) + '">Talked</button><button type="button" data-act="messaged" data-id="' + esc(id) + '">Messaged</button><button type="button" data-act="noanswer" data-id="' + esc(id) + '">No answer</button><button type="button" data-act="later" data-id="' + esc(id) + '">Later</button></div>' +
+      '<div id="actType"></div>' +
+      '<div class="sec-lbl">Add a note</div><div class="act-add n"><input class="field" id="actNote" placeholder="What was said?" aria-label="Note"><button class="btn small" type="button" data-act="actnote">Add</button></div>' +
+      '<button class="btn act-prof" type="button" data-act="actprofile">Open full profile</button>';
+  }
+  /* ---------- the Spotlight Card (v2.14) ----------
+     Wide screen: one person in a big card beside the list; tapping a name puts them in it.
+     Phone and tablet: the next person sits on top as a card, and a tap on a row opens the box. */
+  var spotMq = window.matchMedia("(min-width: 1180px)"), spotEl = null, spotId = null, spotNotes = {}, spotLogAt = 0;
+  function spotOn() { return S.tab === "today" && spotMq.matches; }
+  function spotNext() { var l = leadList(); return dueList()[0] || l.filter(function (c) { return !c.stage || c.stage === "New"; })[0] || l[0] || null; }
+  function spotWho() { var c = spotId && S.contacts.get(spotId); if (!c || c.stage === "Dead") { spotId = null; c = spotNext(); } return c; }
+  function spotCard(c) {
+    var how = '<button class="btn" type="button" data-act="act" data-id="' + esc(c.id) + '" aria-haspopup="dialog">';
+    return '<section class="card spotn" aria-label="Next person to reach"><div class="spot-top"><span class="spot-eye">Next up</span><span class="cr">' + dueText(c) + "</span></div><h2>" + esc(nm(c)) + '</h2><p class="act-sub">' + esc(kindLabel(c)) + " &middot; " + esc(stageLabel(c)) + '</p><div class="spot-go">' +
+      (c.phone ? '<a class="btn primary" href="tel:' + esc(c.phone) + '">Call</a><a class="btn" href="' + esc(waUrl(c, defaultMsg(c))) + '" target="_blank" rel="noopener">WhatsApp</a>' + how + "Log</button>" : how + "Add a phone or log</button>") + "</div></section>";
+  }
+  function paintSpot() {
+    var c = spotWho(); if (!c) return;
+    if (!spotEl) { spotEl = document.createElement("section"); spotEl.className = "card spotc"; }
+    var here = $("#spotHere"); if (!here) return; if (spotEl.parentNode !== here) here.appendChild(spotEl);
+    if (spotEl.dataset.id !== c.id) {
+      var old = spotEl.querySelector("#actNote"); if (old && spotEl.dataset.id) spotNotes[spotEl.dataset.id] = old.value;
+      spotEl.dataset.id = c.id;
+      spotEl.setAttribute("aria-label", "Spotlight: " + nm(c));
+      spotEl.innerHTML = '<p class="spot-eye" id="spotEye"></p><div class="act-top"><span id="actAv"></span><div class="dh"><h2 id="actName"></h2><p class="act-sub" id="actSub"></p></div></div>' + actBody(c.id);
+      spotEl.querySelector("#actNote").value = spotNotes[c.id] || "";
+    }
+    S.actId = c.id; refreshAct();
+    $("#spotEye").textContent = spotId ? "Selected" : "Next up";
+    document.querySelectorAll("#view .crow-b").forEach(function (b) { var on = b.dataset.id === c.id; b.removeAttribute("aria-haspopup"); b.setAttribute("aria-pressed", on ? "true" : "false"); b.parentNode.classList.toggle("on", on); });
+  }
+  function pickSpot(id) { if (!S.contacts.has(id)) return; spotId = id; paintSpot(); if (spotEl) spotEl.scrollTop = 0; }
+  /* After an outcome the card moves to the next person. A double tap must not log that person too. */
+  function spotLogged() { spotLogAt = Date.now(); if (spotEl) { delete spotNotes[spotEl.dataset.id]; var n = spotEl.querySelector("#actNote"); if (n) n.value = ""; } spotId = null; }
+  function spotBusy(el) { return !!(spotEl && spotEl.contains(el) && Date.now() - spotLogAt < 800); }
+  function onSpotMq() { if (S.tab !== "today") return; if (S.sheetId === "__act") { spotId = S.actId; closeSheet(); } else scheduleRender(); }
+  if (spotMq.addEventListener) spotMq.addEventListener("change", onSpotMq); else if (spotMq.addListener) spotMq.addListener(onSpotMq);
   /* ---------- the action modal: tap a lead or a due row, then do the thing ---------- */
   function openAct(id) {
     var c = S.contacts.get(id); if (!c) return; S.sheetId = "__act"; S.actId = id;
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet act" role="dialog" aria-modal="true" aria-labelledby="actName" tabindex="-1">' +
       '<div class="act-top"><span id="actAv"></span><div class="dh"><h2 id="actName"></h2><p class="act-sub" id="actSub"></p></div><button class="btn" type="button" data-act="closesheet">Close</button></div>' +
-      '<div id="actReach" class="reach act-reach"></div><div id="actAdd"></div>' +
-      '<div class="sec-lbl">How did it go?</div><div class="outcomes act-out"><button type="button" data-act="talked" data-id="' + esc(id) + '">Talked</button><button type="button" data-act="messaged" data-id="' + esc(id) + '">Messaged</button><button type="button" data-act="noanswer" data-id="' + esc(id) + '">No answer</button><button type="button" data-act="later" data-id="' + esc(id) + '">Later</button></div>' +
-      '<div id="actType"></div>' +
-      '<div class="sec-lbl">Add a note</div><div class="act-add n"><input class="field" id="actNote" placeholder="What was said?" aria-label="Note"><button class="btn small" type="button" data-act="actnote">Add</button></div>' +
-      '<button class="btn act-prof" type="button" data-act="actprofile">Open full profile</button></div></div>';
+      actBody(id) + "</div></div>";
     refreshAct();
     $("#veil").addEventListener("click", function (e) { if (e.target.id === "veil") closeSheet(); });
     var sh = $(".sheet.act"); if (sh) sh.focus();
@@ -1272,9 +1325,9 @@
     else if (a === "gotab") setTab(el.dataset.v);
     else if (a === "copy") { var v2 = el.dataset.v; var done = function () { toast("Copied " + v2); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(v2).then(done, function () { toast(v2); }); else toast(v2); }
     else if (a === "copymsg") { var mv = ($("#shMsg") || {}).value || ""; if (!mv.trim()) { toast("Nothing to copy"); return; } if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(mv).then(function () { toast("Message copied"); }, function () { toast("Select the text and copy it"); }); else toast("Select the text and copy it"); }
-    else if (a === "talked" || a === "messaged" || a === "noanswer") { touch(id2, a); if (S.sheetId === "__act") closeSheet(); }
-    else if (a === "later") { save(id2, { next: addDays(today(), 7) }); toast("Moved to next week"); if (S.sheetId === "__act") closeSheet(); }
-    else if (a === "act") openAct(id2);
+    else if (a === "talked" || a === "messaged" || a === "noanswer") { if (spotBusy(el)) return; var inSpot = spotEl && spotEl.contains(el); touch(id2, a); if (inSpot) spotLogged(); if (S.sheetId === "__act") closeSheet(); }
+    else if (a === "later") { if (spotBusy(el)) return; var inSp = spotEl && spotEl.contains(el); save(id2, { next: addDays(today(), 7) }); toast("Moved to next week"); if (inSp) spotLogged(); if (S.sheetId === "__act") closeSheet(); }
+    else if (a === "act") { if (spotOn()) pickSpot(id2); else openAct(id2); }
     else if (a === "leadsall") { S.showAllLeads = !S.showAllLeads; render(); }
     else if (a === "acttype") { var ac = S.contacts.get(S.actId); if (ac) save(ac.id, kindFields(ac, el.dataset.v)); }
     else if (a === "actnote") { var ni = $("#actNote"); if (S.actId && ni && ni.value.trim()) { logNote(S.actId, ni.value, "Note"); ni.value = ""; toast("Note added"); } else if (ni) ni.focus(); }

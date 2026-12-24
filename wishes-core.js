@@ -10,7 +10,8 @@
 window.WISH = (function () {
   "use strict";
   var LANGS = ["en", "pa", "hi"], LABEL = { en: "English", pa: "Punjabi", hi: "Hindi" };
-  var SIGN = "\n\nRegards,\nShivam Vasudeva | Realtor\nReal Broker\nIG: @realtor.shivamvasudeva";
+  var IG = "instagram.com/realtor.shivamvasudeva";   // WhatsApp makes a web address tappable, but not an @name
+  var SIGN = "\n\nRegards,\nShivam Vasudeva | Realtor\nReal Broker\n" + IG;
   var MESSAGES = {
     en: "Happy New Year! 🎉\n\nWishing you and your family good health, happiness and success in 2027." + SIGN,
     pa: "Nava Saal Mubarak! 🎉\n\nRabb kare 2027 tuhade ate tuhade parivaar layi changi sehat, khushiyan ate tarakki lai ke aave." + SIGN,
@@ -55,7 +56,7 @@ window.WISH = (function () {
     if (extra) { var j = a.indexOf("!"); a = j < 0 ? a.trimEnd() + " " + extra : a.slice(0, j).trimEnd() + " " + extra + a.slice(j); }
     return (name ? name + ", " : "") + a + b;
   }
-  function message(doc, lang) { return ((doc && doc.messages) || {})[lang] || MESSAGES[lang]; }
+  function message(doc, lang) { return (((doc && doc.messages) || {})[lang] || MESSAGES[lang]).replace("IG: @realtor.shivamvasudeva", IG); }
   /* Where a person stands: "" not chosen, skip, wait, hold (needs translating), sent, notsent, unsure */
   function status(doc, sent, id) {
     var p = ((doc && doc.picks) || {})[id]; if (!p) return "";

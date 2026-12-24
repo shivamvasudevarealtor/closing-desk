@@ -181,6 +181,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | File | What it is |
 |---|---|
 | `index.html`, `app.css`, `app.js` | The app screens and logic |
+| `slide.js` | The left or right slide when you change tabs on a phone (v2.18). The animation itself is in `glass.css` |
 | `health.js` | Time limits and safe retries for database calls, the problem report, and the new version notice (v2.17). Loaded before `supa.js` |
 | `supa.js` | Everything that talks to the database (login, saving, live sync) |
 | `gmail.js` | Google sign-in and sending through the Gmail API (builds the message, nothing else) |

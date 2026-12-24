@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.17.1";
+  var APP_VERSION = "2.18.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,9 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.18.0", date: "2026-12-24", title: "Tabs slide on the phone", items: [
+      "Tapping a tab slides the page left or right, and the bottom bar stays still. Needs iOS 18.2 or newer."
+    ] },
     { v: "2.17.1", date: "2026-12-24", title: "Coming up is higher on the phone", items: [
       "On a phone, Home shows Coming up above the five pillars."
     ] },

@@ -134,7 +134,6 @@
       h("p", { class: "hm-date", text: TD.dateLabel(edmToday(), { weekday: "short", month: "short", day: "numeric" }) + (upd ? " · " + upd : "") })
     ]));
     var tools = h("div", { class: "hm-tools" });
-    tools.appendChild(h("button", { class: "hm-ib add", type: "button", "data-fl-new": "", "aria-label": "Add a task or idea", html: svg("plus") }));
     tools.appendChild(h("button", { class: "hm-ib", type: "button", "data-theme-btn": "", "aria-label": THEME.label(), html: THEME.icon }));
     tools.appendChild(h("a", { class: "hm-ib more-gear", href: "index.html#more", "aria-label": "Settings", html: svg("sliders") }));
     el.appendChild(tools);
@@ -374,7 +373,7 @@
     var c = findContact(id); if (!c || !S.live) return;
     change(c, CRM.kindFields(c, kind), who(c) + " is now marked " + cap(kind) + ".");
   }
-  /* "Open full profile" and "New lead" live on the Clients page: leave it a short note and go there. */
+  /* "Open full profile" and "Add lead" live on the Clients page: leave it a short note and go there. */
   function toClients(key, value) {
     try { sessionStorage.setItem(key, value); } catch (e) {}
     window.location.href = "index.html#today";
@@ -425,6 +424,9 @@
     function make(name, tag, attrs) { els[name] = h(tag, attrs); return els[name]; }
     make("top", "header", { class: "hm-top" });
     make("hero", "div", { class: "hm-hero" });
+    els.acts = h("div", { class: "hm-acts" }, [
+      h("button", { class: "hm-btn pri", type: "button", "data-fl-new": "" }, [ico("plus"), "Add task"]),
+      h("button", { class: "hm-btn", type: "button", "data-newlead": "1" }, [ico("plus"), "Add lead"])]);
     make("alert", "div", { class: "hm-alert" });
     els.wish = h("a", { class: "hm-wish", href: "wishes.html" }, [
       h("span", { class: "hm-wi", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8.2 8.2 0 1 1 8.2 18.8z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>' }),
@@ -440,7 +442,7 @@
     var people = h("div", { class: "hm-side" }, [h("div", { class: "hm-people" }, [els.queue]), els.next]);
     var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today])]);
     els.grid = h("div", { class: "hm-grid" }, [mid, people]);
-    [els.top, els.hero, els.alert, els.wish, els.glance, els.grid].forEach(function (e) { app.appendChild(e); });
+    [els.top, els.hero, els.acts, els.alert, els.wish, els.glance, els.grid].forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });
     els.sheetBody = h("div", { class: "hm-sheetbody" });
@@ -456,6 +458,7 @@
     if ((b = t.closest("[data-kind]"))) { setKind(b.getAttribute("data-id"), b.getAttribute("data-kind")); return; }
     if ((b = t.closest("[data-done]"))) { TD.toggle(b.getAttribute("data-done"), true); return; }
     if ((b = t.closest("[data-close]"))) { closeSheet(); return; }
+    if (t.closest("[data-newlead]")) { toClients("cd.new", "1"); return; }
     if ((b = t.closest("[data-profile]"))) { toClients("cd.open", b.getAttribute("data-profile")); return; }
     if ((b = t.closest("[data-copy]"))) { var cp = b.getAttribute("data-copy"); (navigator.clipboard ? navigator.clipboard.writeText(cp) : Promise.reject()).then(function () { toast("Copied"); }, function () { toast("Could not copy"); }); return; }
     if ((b = t.closest("[data-open]"))) { openSheet(b.getAttribute("data-open")); return; }

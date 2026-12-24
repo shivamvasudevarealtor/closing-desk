@@ -67,7 +67,7 @@ body.pg-home main.hm { display: flex; flex-direction: column; margin: 0 auto; ma
 .hm-ib .ic-moon { display: none; }
 html[data-theme="light"] .hm-ib .ic-moon { display: block; }
 html[data-theme="light"] .hm-ib .ic-sun { display: none; }
-body[class] .hm-ib.add { width: 40px; height: 40px; margin-right: 4px; background: var(--accent); color: var(--accent-ink); }
+.hm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; }
 
 .hm-hero { display: flex; flex-direction: column; gap: 14px; padding: 10px 6px 18px; }
 .hm-saylbl { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -349,6 +349,7 @@ body.pg-home .tabs .more-link { display: none; }
   .hm-top, .hm-hero { display: contents; }
   .hm-when { grid-column: 1; grid-row: 1; align-self: center; display: flex; align-items: baseline; gap: 12px; padding-left: 8px; }
   .hm-tools { grid-column: 2; grid-row: 1; align-self: center; justify-self: end; }
+  .hm-acts { grid-column: 2; grid-row: 1; justify-self: end; margin: 0 56px 0 0; } .hm-acts .hm-btn { min-height: 44px; }
   .hm-say { grid-column: 1; grid-row: 2; padding: 10px 0 0 8px; }
   .hm-meters { grid-column: 2; grid-row: 2; align-self: end; width: 330px; gap: 20px; padding-right: 8px; }
   .hm-alert { grid-column: 1 / -1; grid-row: 3; padding-top: 22px; }

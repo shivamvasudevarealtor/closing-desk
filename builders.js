@@ -32,7 +32,7 @@
   /* ---------- frame ---------- */
   function setTheme(t) {
     document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("cd.theme", t); } catch (e) {}
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F5F3EE" : "#0A0D14");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
   }
   function renderTop() {
     els.top.textContent = "";

@@ -1,0 +1,87 @@
+/* WhatsApp wishes: the rules. Who can get a message, what each message says, and where each person stands.
+   Pure functions: no page access, nothing is saved here. Used by wishes.js.
+   Rows in os_docs (each has one writer, so the phone and the Mac never overwrite each other):
+     wishes       this app      messages, words, picks, test
+     wishes-ask   this app      the list to send now, or a stop
+     wishes-mac   the Mac       when it was last seen, and the run in progress
+     wishes-sent  the Mac       what happened to each pick
+     wishes-need  this app      added words waiting for a translation
+     wishes-words the Mac       translations that came back */
+window.WISH = (function () {
+  "use strict";
+  var LANGS = ["en", "pa", "hi"], LABEL = { en: "English", pa: "Punjabi", hi: "Hindi" };
+  var SIGN = "\n\nRegards,\nShivam Vasudeva | Realtor\nReal Broker\nIG: @realtor.shivamvasudeva";
+  var MESSAGES = {
+    en: "Happy New Year! 🎉\n\nWishing you and your family good health, happiness and success in 2027." + SIGN,
+    pa: "Nava Saal Mubarak! 🎉\n\nRabb kare 2027 tuhade ate tuhade parivaar layi changi sehat, khushiyan ate tarakki lai ke aave." + SIGN,
+    hi: "Naya Saal Mubarak Ho! 🎉\n\n2027 aapke aur aapke parivaar ke liye achhi sehat, khushiyan aur tarakki lekar aaye." + SIGN
+  };
+  var OCCASION = "New Year 2027";       // saved with each contact's style, change it for the next occasion
+  var MAX_RUN = 100, EACH = 7;   // seconds the Mac needs for one message, with no pause in between
+  /* Canadian area codes. +1 is shared with the US, so the area code decides. */
+  var CA = "204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 403 416 418 428 431 437 438 450 468 474 506 514 519 548 579 581 584 587 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942".split(" ");
+  var WORDS = {};
+  "bro bhai ji sir boss yaar veere paaji bhaji bhabhi didi uncle aunty".split(" ").forEach(function (w) { var c = w.charAt(0).toUpperCase() + w.slice(1); WORDS[w] = { pa: c, hi: c }; });
+  [["brother", "Veer ji", "Bhai"], ["my brother", "Mere Veer", "Mere Bhai"], ["sister", "Bhain ji", "Behen ji"], ["friend", "Dost", "Dost"], ["my friend", "Mere Dost", "Mere Dost"],
+    ["dear friend", "Pyare Dost", "Pyare Dost"], ["my love", "Meri Jaan", "Meri Jaan"], ["mom", "Mummy ji", "Mummy ji"], ["dad", "Daddy ji", "Papa ji"], ["uncle ji", "Uncle ji", "Uncle ji"], ["aunty ji", "Aunty ji", "Aunty ji"],
+    ["to you and your family", "Tuhanu ate Tuhade Parivaar nu", "Aapko aur Aapke Parivaar ko"], ["to all of you", "Tuhanu Saareyan nu", "Aap Sabko"], ["in advance", "Advance vich", "Advance mein"]
+  ].forEach(function (x) { WORDS[x[0]] = { pa: x[1], hi: x[2] }; });
+
+  function tidy(v, max) { return String(v || "").trim().split(/\s+/).join(" ").slice(0, max || 120); }
+  function digits(phone) { var d = String(phone || "").replace(/\D/g, ""); return d.length === 10 ? "1" + d : d; }
+  function canadian(phone) { var d = digits(phone); return d.length === 11 && d.charAt(0) === "1" && CA.indexOf(d.slice(1, 4)) >= 0; }
+  function full(c) { return ((c.first || "") + " " + (c.last || "")).trim(); }
+  /* People with a Canadian number: friends and contacts first, leads next, anyone without a name last. One card per number. */
+  function people(contacts) {
+    var seen = {};
+    return (contacts || []).filter(function (c) {
+      var d = digits(c.phone); if (c.stage === "Dead" || !canadian(c.phone) || seen[d]) return false; seen[d] = 1; return true;
+    }).map(function (c) { return { c: c, r: (full(c) ? 0 : 2) + (c.rel === "Lead" ? 1 : 0), n: full(c).toLowerCase() }; })
+      .sort(function (a, b) { return a.r - b.r || a.n.localeCompare(b.n); }).map(function (x) { return x.c; });
+  }
+  /* The name to greet with: the first word, without emoji. Blank when it is not a name ("365 Mortgages"). */
+  function greet(c) {
+    var w = full(c).split(/\s+/)[0] || ""; if (/\d/.test(w)) return "";
+    w = w.replace(/[^\p{L}\p{M}'.-]/gu, ""); return /\p{L}/u.test(w) ? w.charAt(0).toUpperCase() + w.slice(1) : "";
+  }
+  function word(doc, extra, lang) {
+    if (!extra || lang === "en") return extra || "";
+    var k = extra.toLowerCase(), t = Object.assign({}, WORDS[k], ((doc && doc.shared) || {})[k], ((doc && doc.words) || {})[k]);
+    return t[lang] || null;                                  // null: not translated yet
+  }
+  /* "Name, Happy New Year Bro! ...": the added words go before the first ! of the first line. */
+  function render(text, name, extra) {
+    var i = text.indexOf("\n"), a = i < 0 ? text : text.slice(0, i), b = i < 0 ? "" : text.slice(i);
+    if (extra) { var j = a.indexOf("!"); a = j < 0 ? a.trimEnd() + " " + extra : a.slice(0, j).trimEnd() + " " + extra + a.slice(j); }
+    return (name ? name + ", " : "") + a + b;
+  }
+  function message(doc, lang) { return ((doc && doc.messages) || {})[lang] || MESSAGES[lang]; }
+  /* Where a person stands: "" not chosen, skip, wait, hold (needs translating), sent, notsent, unsure */
+  function status(doc, sent, id) {
+    var p = ((doc && doc.picks) || {})[id]; if (!p) return "";
+    if (p.lang === "skip") return "skip";
+    var r = ((sent && sent.results) || {})[id];
+    if (r && r.pick === p.at) return r.s;
+    return word(doc, p.extra, p.lang) === null ? "hold" : "wait";
+  }
+  function item(doc, c) {
+    var p = doc.picks[c.id];
+    return { id: c.id, num: digits(c.phone), lang: p.lang, pick: p.at, label: full(c) || c.phone, text: render(message(doc, p.lang), p.name || "", word(doc, p.extra, p.lang)) };
+  }
+  /* How each contact was written to (language, name in front, added words), kept for the next occasion.
+     Lives in the row wishes as style[contact id] and is never cleared with the picks. Tests are left out. */
+  function unlogged(doc, sent) {
+    return Object.keys(doc.picks || {}).filter(function (id) {
+      var p = doc.picks[id], s = (doc.style || {})[id];
+      return p.lang !== "skip" && !p.test && status(doc, sent, id) === "sent" && !(s && s.at === p.at);
+    });
+  }
+  function log(doc, id, p) {
+    doc.style = doc.style || {};
+    var s = doc.style[id] || { past: [] }; if (s.at === p.at) return;
+    var now = { lang: p.lang, name: p.name || "", extra: p.extra || "", "for": OCCASION, at: p.at };
+    doc.style[id] = Object.assign({}, now, { past: (s.past || []).concat([now]).slice(-10) });
+  }
+  function minutes(n) { return n * EACH < 60 ? 0 : Math.round(n * EACH / 60); }
+  return { LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log };
+})();

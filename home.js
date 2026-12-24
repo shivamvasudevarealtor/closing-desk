@@ -113,10 +113,10 @@
      Returns null when there is nothing but people to reach: those are already at the top of the page. */
   function pickNext(M) {
     var nw = M.now, t = M.nextTimed, f = M.firstOpen, then = null;
-    if (nw) return { mode: "now", eye: "Happening now", title: nw.title, meta: [nw.text, nw.loc].filter(Boolean).join(" · ") + (nw.src === "vw" ? " · Vacation plan" : ""), cta: nw.src === "vw" ? "vac" : "tasks" };
+    if (nw) return { mode: "now", eye: "Happening now", title: nw.title, meta: [nw.text, nw.loc].filter(Boolean).join(" · "), cta: "tasks" };
     function timed(x) {
       var d = x.min - M.nm, when = d <= 0 ? "Starting now" : d < 60 ? "Next up in " + d + " min" : "Next up · " + TD.fmt12(hhmm(x.min));
-      return { mode: "next", eye: when, title: x.title, meta: x.src === "me" ? "Your task · " + x.text : x.src === "vw" ? x.text + " · Vacation plan" : x.text, cta: x.src === "me" ? "done" : x.src === "vw" ? "vac" : "tasks", id: x.id };
+      return { mode: "next", eye: when, title: x.title, meta: x.src === "me" ? "Your task · " + x.text  : x.text, cta: x.src === "me" ? "done"  : "tasks", id: x.id };
     }
     if (t && (t.min - M.nm <= 60 || !f)) return timed(t);
     if (!f) return null;
@@ -124,9 +124,7 @@
     var r;
     if (f.src === "me") r = { mode: "task", eye: f.late ? "Still open from " + fdate(f.carried) : "On your list", title: f.title, meta: "Your task", cta: "done", id: f.id };
     else if (f.src === "cl") r = { mode: "task", eye: f.state === "doing" ? "You are on this" : "Next on your plan", title: f.title, meta: "From Claude" + (f.mins ? " · about " + f.mins + " min" : ""), cta: S.rows.length && /warmest|call or whatsapp/i.test(f.full || f.title) ? "list" : "board" };
-    else if (f.src === "pl") r = { mode: "task", eye: "Your five pillars", title: "Pillar habits", meta: f.prog.done + " of " + f.prog.total + " done today", cta: "pillars" };
-    else if (f.src === "st") r = { mode: "task", eye: "Next on your plan", title: f.title, meta: "Commercial licence · day " + f.dayNo + " of " + f.dayOf, cta: "today" };
-    else r = { mode: "task", eye: "Today's plan", title: f.title, meta: "Vacation week · " + f.prog.done + " of " + f.prog.total + " done", cta: "vac" };
+    else r = { mode: "task", eye: "Your five pillars", title: "Pillar habits", meta: f.prog.done + " of " + f.prog.total + " done today", cta: "pillars" };
     r.then = then; return r;
   }
 
@@ -195,7 +193,6 @@
     if (x.cta === "done") { row.appendChild(h("button", { class: "hm-btn pri", type: "button", "data-done": x.id }, [ico("check"), "Mark done"])); row.appendChild(link("#hmToday", "See all tasks")); }
     else if (x.cta === "list") row.appendChild(link("#hmReach", "See who to call", true));
     else if (x.cta === "board") { row.appendChild(link("tasks.html#board", "Open on the Board", true)); row.appendChild(link("#hmToday", "See all tasks")); }
-    else if (x.cta === "vac") { row.appendChild(link("vacation.html#today", "Open the plan", true)); row.appendChild(link("#hmToday", "See all tasks")); }
     else if (x.cta === "pillars") { row.appendChild(link("#hmPillars", "Open the five pillars", true)); row.appendChild(link("#hmToday", "See all tasks")); }
     else if (x.cta === "today") row.appendChild(link("#hmToday", "See today's list", true));
     else row.appendChild(link("tasks.html#today", "Open today", true));
@@ -341,15 +338,13 @@
     var chips = h("div", { class: "hm-chips", role: "group", "aria-label": "Show tasks from" });
     function count(src) { return M.list.filter(function (it) { return it.src === src && !it.family; }).length; }
     var defs = [[null, "All", 0], ["cl", "Claude", count("cl")], ["pl", "Pillars", M.pil ? M.pil.total : 0], ["me", "Mine", count("me")], ["cal", "Calendar", M.events]];
-    if (count("st")) defs.push(["st", "Study", count("st")]);
-    if (count("vw")) defs.push(["vw", "Vacation", count("vw")]);
     defs.forEach(function (d) {
       var on = (S.filter || null) === d[0];
       chips.appendChild(h("button", { type: "button", class: "hm-chip" + (on ? " on" : ""), "data-chip": d[0] || "", "aria-pressed": on ? "true" : "false", text: d[0] ? d[1] + " " + d[2] : d[1] }));
     });
     el.appendChild(chips);
     if (!M.licOk && M.paused) el.appendChild(h("p", { class: "hm-fine", text: M.paused + (M.paused === 1 ? " study task is" : " study tasks are") + " on hold until your course is approved." }));
-    TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 5, pillarsHref: "#hmPillars", studyHref: "#hmVwk", calHref: "tasks.html#today" });
+    TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 5, pillarsHref: "#hmPillars", calHref: "tasks.html#today" });
   }
 
   /* ---------- the side column ---------- */
@@ -417,30 +412,7 @@
     }
     if (S.stats && typeof S.stats.readyEmail === "number") rows.push(lineLink("index.html#email", "Ready to email", n(S.stats.readyEmail) + (S.stats.readyEmail === 1 ? " person" : " people")));
     rows.push(lineLink("tasks.html#today", "Apple Calendar", !M.connected ? "Connect" : M.events ? M.events + (M.events === 1 ? " event" : " events") + " today" : "On", !M.connected));
-    if (M.earlier > 0) rows.push(lineLink("vacation.html#today", "Vacation plan: not ticked", n(M.earlier)));
     card(els.desk, "Around the desk", "", [h("ul", { class: "hm-lines" }, rows)]);
-  }
-  /* Vacation week: the commercial licence study plan. Dates are fixed, so "Today" and the days left follow the clock; the card goes away after Nov 29. */
-  function renderVwk() {
-    var el = els.vwk, td = edmToday(), VWK = TALL.STUDY;
-    if (td > TALL.STUDY_END) { el.hidden = true; el.textContent = ""; return; }
-    el.hidden = false;
-    var left = VWK.filter(function (r) { return r[0] >= td; }).length;
-    var licOk = !window.PIL_DATA || !!(TD.flags && TD.flags()["pl-lic-approved"]);
-    var days = h("ol", { class: "hm-vwd", "aria-label": "Study days" });
-    VWK.forEach(function (r) {
-      var isToday = r[0] === td;
-      days.appendChild(h("li", { class: (r[0] < td ? "past" : "") + (isToday ? " today" : "") }, [h("span", { class: "hm-vwdt" }, [r[1] + " " + r[2]]), h("span", {}, [h("b", { text: r[3] + (isToday ? " · Today" : "") }), r[4] ? h("span", { text: r[4] }) : null])]));
-    });
-    card(el, "Vacation week", licOk ? "Proposed plan" : "On hold", [
-      h("h3", { text: "Commercial licence: " + left + " study day" + (left === 1 ? "" : "s") + " left" }),
-      h("p", { class: "hm-fine", text: licOk ? "Sun Nov 22 to Sun Nov 29, then the exam in December." : "On hold until your course is approved. Tap “I'm approved” on the Five pillars card when it arrives." }),
-      h("p", { class: "hm-fine", text: "Daily loop: learn it, get quizzed by Claude, calculator reps." }),
-      days,
-      h("p", { class: "hm-fine", text: "Exam: 100 questions, 70% to pass, 2 attempts. Pearson VUE test centre, HP 10bII+ only, no phone calculator apps." }),
-      h("p", { class: "hm-fine", text: "Exam date: [BOOK THE DATE]" }),
-      h("p", { class: "hm-fine", text: "Topic order is a guide; swap in my course's module names." })
-    ]);
   }
   function bar(label, text, x, total) { return h("div", { class: "hm-bar" }, [h("p", {}, [h("span", { text: label }), h("b", { class: "tn", text: text })]), h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + pct(x, total) + "%" })])]); }
   function renderProg() {
@@ -459,7 +431,7 @@
     raf = 0;
     var M = TALL.model(ctx());
     renderTop(); renderHero(M); renderWarn(); renderNext(M); renderQueue(); renderDetail(); renderWork(M);
-    renderWaiting(); renderGoals(); renderMotion(); TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderDesk(M); renderVwk(); renderProg();
+    renderWaiting(); renderGoals(); renderMotion(); TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderDesk(M); renderProg();
     if (S.sheetId) renderSheet();
   }
   function schedule() { if (!raf) raf = requestAnimationFrame(renderAll); }
@@ -531,8 +503,17 @@
       if (r[1].ok) S.main = r[1].d || null;
       if (r[2] && r[2].ok && r[2].d && r[2].d.v === 1) { S.bld = r[2].d; try { localStorage.setItem("cd.bld.sum", JSON.stringify(r[2].d)); } catch (e) {} }
       S.live = true; S.status = "ok"; S.saved = false; S.at = Date.now(); S.loadedAt = Date.now();
-      derive(); derivePlan(); saveCache(); spin(false); renderAll();
+      derive(); derivePlan(); saveCache(); spin(false); renderAll(); wishCount();
     }, function () { S.status = "err"; spin(false); renderAll(); });
+  }
+
+  /* The wishes button: how many messages are chosen and waiting. If this can't load, the button still works. */
+  function wishCount() {
+    Promise.all([Store.getOsDoc("wishes"), Store.getOsDoc("wishes-sent")]).then(function (r) {
+      var p = (r[0] && r[0].picks) || {}, s = (r[1] && r[1].results) || {}, test = r[0] && r[0].test, sent = 0, wait = 0;
+      Object.keys(p).forEach(function (id) { if (p[id].lang === "skip") return; if (s[id] && s[id].pick === p[id].at) { if (s[id].s === "sent") sent++; } else if (!test || test === id) wait++; });
+      var el = document.getElementById("hmWishSub"); if (el && (wait || sent)) el.textContent = [wait ? n(wait) + " ready to send" : "", sent ? n(sent) + " sent" : ""].filter(Boolean).join(" · ");
+    }).catch(function () {});
   }
 
   /* ---------- page ---------- */
@@ -542,6 +523,10 @@
     make("hero", "div", { class: "hm-hero" });
     make("alert", "div", { class: "hm-alert" });
     make("now", "section", { class: "hm-plan hm-now", "aria-label": "Happening now", hidden: true });
+    els.wish = h("a", { class: "hm-wish", href: "wishes.html" }, [
+      h("span", { class: "hm-wi", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8.2 8.2 0 1 1 8.2 18.8z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>' }),
+      h("span", { class: "hm-wt" }, [h("b", { text: "New Year wishes" }), h("span", { id: "hmWishSub", text: "English, Punjabi or Hindi, on WhatsApp" })]),
+      h("span", { class: "hm-wgo", text: "Open" })]);
     make("queue", "section", { class: "hm-queue", id: "hmReach", "aria-label": "Reach out" });
     make("detail", "section", { class: "hm-detail", "aria-label": "Selected person", hidden: true });
     make("planA", "section", { class: "hm-plan in-work", "aria-label": "Next on your plan", hidden: true });
@@ -553,7 +538,6 @@
     make("motion", "section", { class: "hm-card", "aria-label": "Deals in motion", hidden: true });
     make("pillars", "section", { class: "tl-card", id: "hmPillars", "aria-label": "Five pillars" });
     make("desk", "section", { class: "hm-card", "aria-label": "Around the desk" });
-    make("vwk", "section", { class: "hm-card", id: "hmVwk", "aria-label": "Vacation week", hidden: true });
     make("prog", "details", { class: "hm-card hm-prog", hidden: true });
 
     var seg = h("div", { class: "hm-seg", role: "group", "aria-label": "Show" }, [["all", "All"], ["people", "People"], ["tasks", "Tasks"]].map(function (v) {
@@ -562,9 +546,9 @@
     var colA = h("div", { class: "hm-people" }, [seg, els.queue]);
     var work = h("div", { class: "hm-work" }, [els.planA, els.workHead, els.today]);
     var mid = h("div", { class: "hm-mid" }, [els.detail, els.planB]);
-    var side = h("aside", { class: "hm-side" }, [els.waiting, els.goals, els.motion, els.pillars, els.desk, els.vwk, els.prog]);
+    var side = h("aside", { class: "hm-side" }, [els.waiting, els.goals, els.motion, els.pillars, els.desk, els.prog]);
     els.grid = h("div", { class: "hm-grid view-all" }, [colA, mid, work, side]);
-    [els.top, els.hero, els.alert, els.now, els.grid].forEach(function (e) { app.appendChild(e); });
+    [els.top, els.hero, els.alert, els.wish, els.now, els.grid].forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });
     els.sheetBody = h("div", { class: "hm-sheetbody" });
@@ -576,7 +560,7 @@
   function setTheme(t) {
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem("cd.theme", t); } catch (e) {}
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F5F1E7" : "#06120D");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
     var b = document.getElementById("hmTheme"); if (b) b.setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode");
   }
 

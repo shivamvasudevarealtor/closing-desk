@@ -11,6 +11,9 @@ window.CD_CONFIG = {
     tellClaude: false,
     /* builderParse: lets Builders read replies with Claude (supabase function parse-builder-reply, same Anthropic key).
        Off = replies are read with simple rules and you review them. See README, Builders. */
-    builderParse: false
+    builderParse: false,
+    /* wishTranslate: Wishes translates added words with Claude (supabase function translate-wish, same Anthropic key).
+       Off = common words are built in, and other words wait for the Mac sender or are typed in. */
+    wishTranslate: false
   }
 };

@@ -1,0 +1,143 @@
+/* The glass look for the whole app. Loaded last on every page.
+   One set of colours (champagne gold on bottle green, warm ivory in light mode), a soft glow behind everything,
+   frosted cards, and the floating bar. Text colours pass WCAG AA on their backgrounds.
+   Cards are see-through without a blur of their own: the glow behind them is already soft, and long lists stay fast.
+   Only things that float over content (bars, sheets) blur. */
+
+/* ---------------------------------------------------------------- colours */
+:root:root {
+  --bg: #06120D; --surface: #0C1D16; --surface2: #152A21; --raised: #152A21;
+  --ink: #E7E3D7; --muted: #B4C0B6; --faint: #96A59A;
+  --line: rgba(236,232,220,.08); --line2: rgba(236,232,220,.18);
+  --accent: #DDC18C; --accent-ink: #2A2110; --accent-soft: rgba(201,169,110,.17);
+  --ok: #8FD3AE; --ok-bg: #123427; --hot: #E0907F; --hot-bg: #32201C; --warm: #D5AC75; --warm-bg: #2D2616; --cold: #96B1D4; --cold-bg: #14283A;
+  --cal: #96B1D4; --cal-bg: #14283A; --ai: #C3B6EC; --ai-bg: #232640; --stale: #465D51;
+  --surf: rgba(36,74,56,.30); --fsurf: rgba(42,88,66,.40); --fill: rgba(236,232,220,.05); --fill2: rgba(236,232,220,.085);
+  --gold: #E3C894; --on-gold: #241B08; --fgold: #E3C894; --ffill: rgba(240,236,224,.095); --fink: #F1EDE0; --fmuted: #C4D0C5; --flate: #F0B8A9;
+  --ring: rgba(201,169,110,.30); --edge: rgba(255,255,255,.045); --deep: rgba(0,0,0,.40); --track: rgba(236,232,220,.12); --goal: rgba(201,169,110,.24);
+  --glass: rgba(19,40,31,.76); --gedge: rgba(255,255,255,.06); --ghi: rgba(255,255,255,.07);
+  --sheet: rgba(11,26,20,.97); --scrim: rgba(1,5,3,.60); --big: #1D3A2E; --onbig: #F4F0E3; --selrow: #3A492F;
+  --shadow: 0 14px 34px rgba(0,0,0,.40);
+  --spring: cubic-bezier(.3,1.4,.5,1);
+  --g1: rgba(255,255,255,.105); --g2: rgba(255,255,255,.035); --gline: rgba(255,255,255,.13); --gtop: rgba(255,255,255,.20);
+  --inset: rgba(2,10,7,.28); --gshadow: 0 18px 44px rgba(0,0,0,.34);
+  --o1: rgba(214,178,108,.40); --o2: rgba(46,138,99,.50); --o3: rgba(92,132,190,.26); --o4: rgba(46,138,99,.34);
+  --surface2: rgba(236,232,220,.07); --solid: #14291F; --card-bg: linear-gradient(155deg, var(--g1), var(--g2));
+  --hero: linear-gradient(155deg, rgba(227,200,148,.20), rgba(255,255,255,.04)); --hero-line: rgba(201,169,110,.34); --hero-ink: var(--ink); --hero-muted: var(--muted); --hero-track: var(--track); --hero-accent: var(--accent);
+  --tile: rgba(2,10,7,.24); --seg: rgba(2,10,7,.28); --seg-on: var(--gold); --seg-on-ink: var(--on-gold);
+  --on-hot: #2A120C; --on-warm: #2A1D08; --stale: #B4C0B6; --stale-bg: rgba(236,232,220,.09);
+  --av0-bg: rgba(201,169,110,.20); --av0: #E3C894; --av1-bg: #14283A; --av1: #96B1D4; --av2-bg: #123427; --av2: #8FD3AE; --av3-bg: #232640; --av3: #C3B6EC;
+  --r: 26px; --r-sm: 16px; --glow: none;
+  color-scheme: dark;
+}
+html[data-theme="light"]:root {
+  --bg: #F3EEE4; --surface: #FBF8F2; --surface2: #ECE5D6; --raised: #FBF8F2;
+  --ink: #1E2F27; --muted: #4A5B51; --faint: #546459;
+  --line: rgba(30,47,39,.09); --line2: rgba(30,47,39,.20);
+  --accent: #735B29; --accent-ink: #FFF9EC; --accent-soft: rgba(115,91,41,.11);
+  --ok: #0B6B4A; --ok-bg: #DCEFE4; --hot: #9C4434; --hot-bg: #F6E2DC; --warm: #8A5312; --warm-bg: #F5E7CF; --cold: #3F618F; --cold-bg: #E2E9F3;
+  --cal: #3F618F; --cal-bg: #E2E9F3; --ai: #54479A; --ai-bg: #E9E5F5; --stale: #CBC9B8;
+  --surf: rgba(255,253,247,.64); --fsurf: #112A20; --fill: rgba(255,252,246,.72); --fill2: rgba(30,47,39,.06);
+  --ffill: rgba(244,239,228,.11); --fink: #F4EFE4; --fmuted: #C3D1C6; --flate: #F4C0B2;
+  --ring: rgba(201,169,110,.34); --edge: rgba(255,255,255,.9); --deep: rgba(92,72,32,.11); --track: rgba(30,47,39,.10); --goal: rgba(115,91,41,.20);
+  --glass: rgba(252,249,243,.76); --gedge: rgba(255,255,255,.75); --ghi: rgba(255,255,255,.9);
+  --sheet: rgba(251,248,242,.97); --scrim: rgba(24,40,32,.30); --big: #112A20; --onbig: #F4EFE4; --selrow: rgba(201,169,110,.24);
+  --shadow: 0 14px 34px rgba(92,72,32,.11);
+  --g1: rgba(255,255,255,.80); --g2: rgba(255,255,255,.46); --gline: rgba(255,255,255,.95); --gtop: #fff;
+  --inset: rgba(255,255,255,.60); --gshadow: 0 18px 40px rgba(92,72,32,.13), 0 1px 3px rgba(92,72,32,.07);
+  --o1: rgba(222,186,112,.60); --o2: rgba(104,164,132,.42); --o3: rgba(126,158,206,.32); --o4: rgba(190,180,110,.36);
+  --surface2: rgba(30,47,39,.06); --solid: #FBF8F2;
+  --hero: linear-gradient(155deg, rgba(255,250,236,.95), rgba(240,222,180,.50)); --hero-line: rgba(255,255,255,.95);
+  --tile: rgba(255,255,255,.60); --seg: rgba(30,47,39,.07);
+  --on-hot: #fff; --on-warm: #fff; --stale: #4A5B51; --stale-bg: rgba(30,47,39,.08);
+  --av0-bg: rgba(115,91,41,.13); --av0: #735B29; --av1-bg: #E2E9F3; --av1: #3F618F; --av2-bg: #DCEFE4; --av2: #0B6B4A; --av3-bg: #E9E5F5; --av3: #54479A;
+  color-scheme: light;
+}
+
+/* ---------------------------------------------------------------- ground */
+html, html[data-theme="light"] { background: var(--bg); }
+html body[class] { background: transparent; min-height: 100vh; color: var(--ink); }
+html body[class]::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; background:
+  radial-gradient(46% 34% at 88% 4%, var(--o1), transparent 72%), radial-gradient(52% 40% at 4% 30%, var(--o2), transparent 72%),
+  radial-gradient(44% 36% at 100% 62%, var(--o3), transparent 72%), radial-gradient(50% 34% at 18% 100%, var(--o4), transparent 72%), var(--bg); }
+
+/* ---------------------------------------------------------------- cards */
+body[class] :is(.card, .li, .clist, .col, .tdcard, .tdadd, .cal-card, .addline, .list, .kc, .bc, .bl-card, .bl-tile, .bl-item, .bl-comm, .mp-card, .mp-stat, .tl-card, .tl-act, .hm-card, .hm-plan) {
+  background: var(--card-bg); border: 1px solid var(--gline); box-shadow: inset 0 1px 0 var(--gtop), var(--gshadow); }
+body[class] :is(.card.os, .card.hero, .cd-card, .bl-hero) { background: var(--hero); border: 1px solid var(--hero-line); color: var(--hero-ink); box-shadow: inset 0 1px 0 var(--gtop), var(--gshadow); }
+body[class] :is(.card, .clist, .col, .tdcard, .cal-card, .list, .bl-card, .bl-hero, .cd-card, .mp-card, .tl-card) { border-radius: 26px; }
+body[class] :is(.li, .kc, .bc, .bl-tile, .bl-item, .bl-comm, .mp-stat, .addline, .tdadd, .tl-act) { border-radius: 20px; }
+/* a card inside a card stays flat */
+body[class] :is(.card, .col, .bl-card, .tl-card, .tdcard) :is(.card, .li, .pc, .bl-item, .bl-comm, .kc, .bc) { box-shadow: none; }
+body[class] .col .pc { background: var(--inset); border-color: var(--line2); border-radius: 16px; }
+body[class] :is(.tl-closers li, .tdr) { background: transparent; }
+/* these sit in a scrolling row that would cut the shadow off */
+body[class] .col { box-shadow: inset 0 1px 0 var(--gtop); }
+/* these slide over, or stick on top of, other things, so they stay solid */
+body[class] :is(.swipe, .front, .tl-s.hd) { background: var(--solid); }
+body[class] .bar-top { background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; padding-top: 8px; }
+body[class] .bar-in { border: 1px solid var(--line); border-radius: 999px; width: calc(100% - 32px); }
+body[class] :is(.bl-city > h3, .kb-chips, .bar-in) { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); }
+body[class] .bl-city > h3 { border: 0; border-radius: 14px; padding-inline: 12px; }
+
+/* ---------------------------------------------------------------- buttons, chips, boxes */
+body[class] :is(.btn, .bl-btn, .mp-btn, .tl-btn, .tdbtn, .btnp, .btng, .kb-chip, .kb-chips, .tl-addb, .app .lnk, .sheet .lnk) { border-radius: 99px; }
+body[class] :is(.btn, .ib, .bell, .bl-ib, .chip, .bl-pill, .segb, .kb-chip, .tl-chip2, .tl-sbtn) { background: var(--fill2); border-color: var(--line2); }
+body[class] :is(.btn.primary, .bl-btn.pri, .mp-btn, .tl-btn.pri, .segb[aria-pressed="true"], .chip[aria-pressed="true"]) { background: var(--gold); color: var(--on-gold); border-color: transparent; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 20px rgba(0,0,0,.18); }
+body[class] :is(.ib, .bell, .bl-ib) { border-radius: 50%; }
+body[class] :is(.field, .bulk select, .bulk input, .tl-in, .bl-search input, .bl-sel, .bl-more input, .bl-more select, .bl-f input, .bl-f select, .bl-f textarea, .bl-ta) { background: var(--inset); border: 1px solid var(--line2); border-radius: 16px; color: var(--ink); }
+body[class] :is(select, .field) option { background: var(--solid); color: var(--ink); }
+body[class] :is(.clseg, .bl-seg) { border-radius: 99px; border: 1px solid var(--gline); }
+body[class] .bl-seg { background: var(--glass); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%); }
+body[class] :is(.clseg, .bl-seg) button { border-radius: 99px; }
+
+/* ---------------------------------------------------------------- headings: light, like Home */
+body[class] :is(.app .top h1, .wrap h1, .bl h1) { font-weight: 200; letter-spacing: -.03em; }
+
+html body[class] .logo, html[data-theme] body[class] .logo { background: linear-gradient(150deg, #1D4A37, #07150F) !important; }
+
+/* ---------------------------------------------------------------- sheets and floating notes */
+body[class] :is(.sheet, .fo, .bl-sheet) { background:
+  radial-gradient(60% 300px at 90% 0, var(--o1), transparent 72%), radial-gradient(60% 420px at 0 220px, var(--o2), transparent 72%), var(--bg); background-attachment: local; }
+body[class] :is(.sheet, .bl-sheet) { border-top: 1px solid var(--gline); }
+body[class] :is(.veil, .bl-scrim) { background: var(--scrim); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+body[class] .bl-toast { background: var(--solid); border-radius: 99px; }
+body[class] .bulk { left: 12px; right: 12px; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); padding: 12px 16px; border: 1px solid var(--gline); border-radius: 24px; background: var(--glass); -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%); box-shadow: var(--gshadow); }
+body[class] :is(.tl-addb, .btnp) { background: var(--gold); border-color: transparent; color: var(--on-gold); }
+body[class] .toast { bottom: calc(98px + env(safe-area-inset-bottom, 0px)); border-radius: 99px; }
+@media (max-width: 1023px) { body[class] :is(.app, .wrap, .bl) { padding-bottom: calc(118px + env(safe-area-inset-bottom, 0px)); } }
+
+/* ---------------------------------------------------------------- floating bar */
+body[class] .tabs { left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); height: 68px; max-width: 560px; margin: 0 auto; padding: 0 6px; border-radius: 999px; border: 1px solid var(--gedge); background: var(--glass); -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%); box-shadow: inset 0 1px 0 var(--ghi), 0 14px 44px var(--deep); }
+body[class] .tabs .in { height: 100%; max-width: none; align-items: center; }
+body[class] .tabs :is(a, button) { min-height: 54px; height: 54px; min-width: 0; border-radius: 999px; font-size: 10.5px; color: var(--muted); }
+body[class] .tabs :is(a, button) svg { width: 20px; height: 20px; }
+body[class] .tabs :is(a, button)[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--ring); color: var(--accent); }
+body[class] .tabs :is(a, button)[aria-current="page"]::before { display: none; }
+body[class] .tabs .more-link { display: none; }
+@media (min-width: 700px) and (max-width: 1023px) {
+  body[class] .tabs { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) {
+  html body[class] { --side: 122px; }
+  body[class] .tabs { top: 18px; bottom: 18px; left: 18px; right: auto; width: 86px; height: auto; margin: 0; padding: 16px 0; border-radius: 30px; border: 1px solid var(--gedge); overflow-y: auto; scrollbar-width: none; }
+  body[class] .tabs .in { display: flex; flex-direction: column; align-items: center; gap: 6px; height: 100%; min-height: 100%; }
+  body[class] .tabs .sb { justify-content: center; padding: 0 0 12px; }
+  body[class] .tabs .sb .sbn { display: none; }
+  body[class] .tabs .sb .lg { width: 52px; height: 52px; border-radius: 50%; background: var(--gold) !important; color: var(--on-gold) !important; box-shadow: none !important; }
+  body[class] .tabs .sb .lg svg { display: none; }
+  body[class] .tabs .sb .lg::after { content: "RO"; font-family: var(--disp); font-weight: 300; font-size: 17px; }
+  body[class] .tabs :is(a, button) { flex: none; width: 68px; height: 62px; min-height: 62px; flex-direction: column; justify-content: center; gap: 5px; padding: 0; border-radius: 20px; font-size: 11px; }
+  body[class] .tabs :is(a, button):hover { background: var(--fill2); }
+  body[class] .tabs :is(a, button)[aria-current="page"] { background: var(--accent-soft); }
+  body[class] .tabs :is(a, button) svg { width: 21px; height: 21px; }
+  body[class] .tabs .badge { position: absolute; top: 6px; left: calc(50% + 6px); margin: 0; }
+  body[class] .tabs .more-link { display: flex; margin-top: auto; font-size: 0; }
+  body[class] .bulk { left: calc(var(--side) + 20px); right: 20px; bottom: 18px; }
+  body[class] .toast { bottom: 28px; }
+}
+@media (max-width: 380px) {
+  body[class] .tabs { left: 6px; right: 6px; padding: 0 3px; }
+  body[class] .tabs :is(a, button) { font-size: 10px; }
+}
+@media print { html body[class]::before { display: none; } }

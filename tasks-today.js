@@ -297,7 +297,7 @@
     if (T) {
       /* One list for the day (tasks-all.js): the same card as on Home. The split by source is the card under it. */
       var ctxFn = function () { return { plan: opts.plan || [] }; }, todayEl = h("section", { class: "tl-card", id: "tlToday" }), listsEl = h("section", { class: "tl-card", id: "tlLists" });
-      T.draw(todayEl, "today", ctxFn, { bare: true, title: "Today", studyHref: "home.html#hmVwk", pillarsHref: "home.html#hmPillars", calHref: "#tdCal" });
+      T.draw(todayEl, "today", ctxFn, { bare: true, title: "Today", pillarsHref: "home.html#hmPillars", calHref: "#tdCal" });
       T.draw(listsEl, "lists", ctxFn, {});
       kids.push(todayEl, listsEl);
     } else {
@@ -359,7 +359,6 @@
     }
   });
   listeners.push(function () { paint(); });
-  if (window.VW && window.VW.onChange) window.VW.onChange(function () { if (root && root.isConnected) paint(); });
   setInterval(function () { if (document.visibilityState === "visible" && root && root.isConnected) { paint(); if (Date.now() - calAt > 300000) refreshCal(); } }, 60000);
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { open(); refreshCal(); paint(); } });
 

@@ -1,0 +1,374 @@
+/* WhatsApp wishes: choose a language for each person, then press Send. The Mac sender does the sending.
+   Reads contacts. Saves only to the rows wishes, wishes-ask and wishes-need in os_docs (see wishes-core.js). */
+(function () {
+  "use strict";
+  var Store = window.CDStore, W = window.WISH, CRM = window.CRM, app = document.getElementById("app");
+  var S = { status: "load", people: [], by: {}, doc: {}, mac: null, sent: {}, shared: {}, ask: null, view: "choose", forced: null, hist: [], again: "", confirm: false, limit: 50, err: "", q: "", busy: false };
+  var ops = [], saving = false, saveT = 0, saveErr = false, trT = 0, trBusy = "", trFail = "", card = null;
+  var FRESH = 90000;                      // the Mac checks in every 20 seconds
+
+  function h(tag, attrs, kids) {
+    var el = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      var v = attrs[k];
+      if (v === false || v == null) return;
+      if (k === "class") el.className = v; else if (k === "text") el.textContent = v; else if (k === "value") el.value = v;
+      else if (k.slice(0, 2) === "on") el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? "" : v);
+    });
+    (kids || []).forEach(function (c) { if (c == null || c === false) return; el.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return el;
+  }
+  function clone(o) { return JSON.parse(JSON.stringify(o || {})); }
+  function n(x) { return Number(x).toLocaleString("en-CA"); }
+  function plural(x, one, many) { return n(x) + " " + (x === 1 ? one : many); }
+  function name(c) { return W.full(c) || CRM.fphone(c.phone); }
+  function st(id) { return W.status(S.doc, S.sent, id); }
+
+  /* ---------- saving: small changes are replayed on the latest saved copy, so another device's changes are kept ---------- */
+  function shapeDoc(d) { d = d || {}; d.v = 1; d.picks = d.picks || {}; d.words = d.words || {}; d.messages = d.messages || {}; d.style = d.style || {}; return d; }
+  function change(op, soon) { op(S.doc); ops.push(op); clearTimeout(saveT); saveT = setTimeout(flush, soon ? 0 : 1500); }
+  function flush() {
+    clearTimeout(saveT);
+    if (saving) return saving;
+    if (!ops.length) return Promise.resolve(true);
+    var mine = ops.slice();
+    saving = Store.getOsDoc("wishes").then(function (d) {
+      d = shapeDoc(d); mine.forEach(function (f) { f(d); });
+      return Store.putOsDoc("wishes", d).then(function () { ops = ops.slice(mine.length); take(d); });
+    }).then(function () { saving = false; saveErr = false; if (ops.length) return flush(); meter(); return true; },
+      function () { saving = false; saveErr = true; meter(); saveT = setTimeout(flush, 5000); return false; });
+    return saving;
+  }
+  /* Remember how each person was written to, once their message really went out. */
+  function remember() {
+    var ids = W.unlogged(S.doc, S.sent); if (!ids.length) return;
+    var got = ids.map(function (id) { return [id, clone(S.doc.picks[id])]; });
+    change(function (d) { got.forEach(function (x) { W.log(d, x[0], x[1]); }); }, true);
+  }
+  function take(d) { S.doc = shapeDoc(clone(d)); ops.forEach(function (f) { f(S.doc); }); S.doc.shared = S.shared; }
+
+  /* ---------- the Mac ---------- */
+  function macState() {
+    var m = S.mac; if (!m || !m.seen || Date.now() - m.seen > FRESH) return "off";
+    return m.state === "locked" || m.state === "nopermission" ? m.state : "ready";
+  }
+  function running() { return !!(S.mac && S.mac.run && S.mac.run.on && macState() !== "off"); }
+  function waitingForMac() { var a = S.ask; return !!(a && a.items && a.items.length && !a.stop && Date.now() - a.at < 120000 && !(S.mac && S.mac.run && S.mac.run.id === a.id)); }
+  var rev = null;
+  function poll() {
+    if (document.hidden) { setTimeout(poll, 4000); return; }
+    Store.getOsDoc("wishes-mac").then(function (m) {
+      var was = JSON.stringify([macState(), S.mac && S.mac.run, waitingForMac()]);
+      S.mac = m;
+      var p = m && m.rev !== rev ? Store.getOsDoc("wishes-sent").then(function (s) { S.sent = s || {}; rev = m.rev; remember(); return true; }) : Promise.resolve(false);
+      return p.then(function (fresh) {
+        if (fresh || was !== JSON.stringify([macState(), S.mac && S.mac.run, waitingForMac()])) { meter(); if (S.view === "send") view(); }
+      });
+    }).catch(function () {}).then(function () { setTimeout(poll, running() || waitingForMac() ? 1200 : 8000); });
+  }
+
+  /* ---------- counts ---------- */
+  function group() {
+    var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [] };
+    S.people.forEach(function (c) { g[st(c.id)].push(c); });
+    ["wait", "hold"].forEach(function (k) { g[k].sort(function (a, b) { return S.doc.picks[a.id].at - S.doc.picks[b.id].at; }); });
+    if (S.doc.test) ["wait", "hold"].forEach(function (k) { g[k] = g[k].filter(function (c) { return testers().indexOf(c.id) >= 0; }); });
+    return g;
+  }
+
+  /* ---------- page ---------- */
+  var els = {};
+  function shell() {
+    app.textContent = "";
+    els.mac = h("span", { class: "ws-glass ws-mac", role: "status" });
+    els.count = h("p", { class: "ws-key tn" }); els.bar = h("div", { class: "ws-meter", "aria-hidden": "true" });
+    els.seg = h("div", { class: "ws-glass ws-seg", role: "group", "aria-label": "Wishes" });
+    els.test = h("div"); els.view = h("div");
+    [h("div", { class: "ws-bar" }, [h("a", { href: "home.html", text: "‹ Home" }), els.mac]),
+      h("header", { class: "ws-head" }, [h("h1", {}, ["New Year ", h("b", { text: "wishes" })]), els.bar, els.count]), els.test, els.seg, els.view].forEach(function (x) { app.appendChild(x); });
+  }
+  function meter() {
+    if (!els.mac) return;
+    var g = group(), total = S.people.length || 1, ms = macState(), w = g.wait.length + g.hold.length, no = g.notsent.length + g.unsure.length;
+    els.mac.className = "ws-glass ws-mac " + (ms === "ready" ? "on" : ms === "off" ? "" : "bad");
+    els.mac.textContent = ""; els.mac.appendChild(h("i"));
+    els.mac.appendChild(document.createTextNode(running() ? "Mac is sending" : { ready: "Mac ready", off: "Mac sender off", locked: "Mac is locked", nopermission: "Mac needs permission" }[ms]));
+    els.bar.textContent = "";
+    [["", g.sent.length], ["w", w], ["s", g.skip.length + no]].forEach(function (x) { if (x[1]) els.bar.appendChild(h("i", { class: x[0], style: "width:" + x[1] * 100 / total + "%" })); });
+    els.count.textContent = "";
+    [[g[""].length, "to choose"], [w, "on the list"], [g.sent.length, "sent"], [g.skip.length, "skipped"]].concat(no ? [[no, "not sent"]] : []).forEach(function (x) { els.count.appendChild(h("span", {}, [h("b", { text: n(x[0]) }), " " + x[1]])); });
+    if (saveErr) els.count.appendChild(h("span", { class: "ws-note", text: "Not saved yet. Trying again." }));
+    els.seg.textContent = "";
+    [["choose", "Choose"], ["send", "Send", w], ["words", "Messages"]].forEach(function (x) {
+      els.seg.appendChild(h("button", { type: "button", "aria-pressed": String(S.view === x[0]), onclick: function () { S.view = x[0]; S.confirm = false; S.err = ""; draw(); } }, [x[1], x[2] ? h("em", { class: "tn", text: n(x[2]) }) : null]));
+    });
+    els.test.textContent = "";
+    var t = testers();
+    if (t.length) els.test.appendChild(h("div", { class: "ws-glass ws-test" }, [h("span", { text: "Test mode: only " + t.map(function (i) { return name(S.by[i]); }).join(" and ") }), h("button", { class: "ws-btn sm", type: "button", text: "End test mode", onclick: function () { change(function (d) { d.test = null; Object.keys(d.picks).forEach(function (i) { if (d.picks[i].test) delete d.picks[i]; }); }, true); S.forced = null; draw(); } })]));
+  }
+  function draw() { meter(); view(); }
+  function view() {
+    var y = els.view; card = null; y.textContent = "";
+    if (S.status === "load") { y.appendChild(h("section", { class: "ws-glass ws-card" }, [h("p", { class: "ws-fine", text: "Loading your contacts…" })])); return; }
+    if (S.status === "off") { y.appendChild(h("section", { class: "ws-glass ws-card" }, [h("p", { class: "ws-fine", text: "Could not load your contacts. Check your connection." }), h("button", { class: "ws-btn", type: "button", text: "Try again", onclick: load })])); return; }
+    y.appendChild(S.view === "send" ? sendView() : S.view === "words" ? wordsView() : chooseView());
+  }
+
+  /* ---------- choose ---------- */
+  /* Test mode: one contact id, or a list of them. Nobody else can be chosen or sent to. */
+  function testers() { return [].concat(S.doc.test || []).filter(function (i) { return S.by[i]; }); }
+  function current() {
+    var t = testers(), pool = t.length ? t.map(function (i) { return S.by[i]; }) : S.people;
+    if (S.forced && pool.indexOf(S.by[S.forced]) >= 0) return S.by[S.forced];
+    var next = pool.filter(function (c) { return !st(c.id); })[0];
+    /* In a test, people who already got a message come round again, so the test can be repeated. */
+    return next || (t.length ? pool.filter(function (c) { return !/^(wait|hold|skip)$/.test(st(c.id)); })[0] : null) || null;
+  }
+  function label(id) {
+    var s = st(id), p = S.doc.picks[id], l = p && W.LABEL[p.lang];
+    return { "": "Not chosen", skip: "Skipped", wait: l + ", on the list", hold: l + ", needs translating", sent: l + ", sent", notsent: l + ", not sent", unsure: "Check in WhatsApp" }[s];
+  }
+  function chooseView() {
+    var c = current(), box = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" }), done = lastDone();
+    if (done) box.appendChild(done);
+    if (!c) box.appendChild(h("section", { class: "ws-glass ws-card" }, [h("h2", { class: "ws-big", style: "font-size:34px", text: S.people.length ? "Everyone is chosen" : "No Canadian numbers found" }), S.people.length ? h("button", { class: "ws-btn go", type: "button", text: "Review and send", onclick: function () { S.view = "send"; draw(); } }) : null]));
+    else box.appendChild(personCard(c));
+    if (!S.doc.test) box.appendChild(finder());
+    return box;
+  }
+  /* The green tick for the last person, with a way back to them. */
+  function lastDone() {
+    S.hist = S.hist.filter(function (i) { return S.by[i] && /^(wait|hold|skip)$/.test(st(i)); });
+    var id = S.hist[S.hist.length - 1]; if (!id || id === S.forced) return null;
+    var p = S.doc.picks[id], skip = p.lang === "skip";
+    return h("div", { class: "ws-glass ws-done" + (S.fresh ? " new" : ""), role: "status" }, [
+      h("i", { class: skip ? "skip" : "", "aria-hidden": "true", text: skip ? "–" : "✓" }),
+      h("p", {}, [h("b", { text: name(S.by[id]) }), skip ? "Skipped" : W.LABEL[p.lang] + " added to send list"]),
+      h("button", { class: "ws-btn sm", type: "button", text: "Go back", "aria-label": "Go back to " + name(S.by[id]), onclick: back })]);
+  }
+  function select(l) {
+    card.lang = l; card.err.textContent = ""; S.again = "";
+    W.LANGS.forEach(function (k) { card.tile[k].classList.toggle("on", k === l); card.tile[k].setAttribute("aria-pressed", String(k === l)); });
+    card.add.disabled = !l;
+    card.add.textContent = !l ? "Pick a message" : /^(wait|hold)$/.test(st(card.c.id)) ? "Update send list" : "Add to send list";
+  }
+  function personCard(c) {
+    var p = S.doc.picks[c.id], old = p && p.lang !== "skip" ? p : null, s = st(c.id), last = p ? null : S.doc.style[c.id];
+    /* No choice yet: suggest what was used last time. Bro and Bhai carry over, one-off words are only shown. */
+    var keep = last && /^(bro|bhai)$/i.test(last.extra) ? last.extra : "";
+    var f = card = { c: c };
+    f.name = h("input", { class: "ws-in", maxlength: "60", autocomplete: "off", value: old ? old.name || "" : last ? last.name : W.greet(c), oninput: preview });
+    f.extra = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", placeholder: "Add in English", "aria-label": "Words to add, in English", value: old ? old.extra || "" : keep, oninput: fill });
+    f.pa = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", oninput: preview }); f.hi = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", oninput: preview });
+    f.tr = h("div", { class: "ws-two wide" }, [h("label", { class: "ws-f" }, ["In Punjabi", f.pa]), h("label", { class: "ws-f" }, ["In Hindi", f.hi])]);
+    f.trNote = h("p", { class: "ws-fine wide", role: "status" }); f.err = h("p", { class: "ws-note", role: "alert" });
+    f.chips = ["Bro", "Bhai"].map(function (x) { return h("button", { class: "ws-chip", type: "button", text: x, onclick: function () { f.extra.value = W.tidy(f.extra.value) === x ? "" : x; fill(); } }); });
+    f.txt = {}; f.tile = {};
+    var langs = h("div", { class: "ws-langs" }, W.LANGS.map(function (l) {
+      f.txt[l] = h("span");
+      return f.tile[l] = h("button", { class: "ws-lang", type: "button", "data-l": l, onclick: function () { select(l); } }, [h("strong", {}, [W.LABEL[l], old && old.lang === l && s === "sent" ? h("small", { text: "Sent" }) : null, h("i", { "aria-hidden": "true", text: "✓" })]), f.txt[l]]);
+    }));
+    var sub = [c.city || c.province, c.rel === "Lead" ? "Lead" : "", CRM.fphone(c.phone)].filter(Boolean).join(" · ");
+    var el = h("section", { class: "ws-glass ws-card" }, [
+      h("div", { class: "ws-who" }, [h("span", { class: "ws-av", "aria-hidden": "true", text: W.full(c) ? CRM.initials({ first: W.greet(c) || c.first, last: (c.last || "").replace(/[^\p{L}]/gu, "") }) : "#" }), h("div", {}, [h("h2", { text: name(c) }), h("p", { text: sub })])]),
+      last ? h("p", { class: "ws-last" }, [h("b", { text: "Last time" }), W.LABEL[last.lang] + (last.name ? ", to \u201c" + last.name + "\u201d" : ", no name") + (last.extra ? ", with \u201c" + last.extra + "\u201d" : "") + " (" + last["for"] + ")"]) : null,
+      h("div", { class: "ws-form" }, [h("label", { class: "ws-f" }, ["Name in the message", f.name]), h("div", { class: "ws-f" }, ["Add after New Year", h("div", { class: "ws-chips" }, f.chips.concat([f.extra]))]), f.tr, f.trNote]),
+      langs, f.err,
+      h("div", { class: "ws-acts" }, [h("button", { class: "ws-btn", type: "button", text: "Skip", onclick: function () { choose("skip"); } }), f.add = h("button", { class: "ws-btn go", type: "button", onclick: function () { choose(card.lang); } })])
+    ]);
+    select(old && s !== "sent" ? old.lang : last ? last.lang : null); fill(); return el;
+  }
+  function parts() { return { name: W.tidy(card.name.value, 60), extra: W.tidy(card.extra.value), pa: W.tidy(card.pa.value), hi: W.tidy(card.hi.value) }; }
+  function preview() {
+    if (!card) return;
+    var x = parts(), plain = !x.extra || /^(bro|bhai)$/i.test(x.extra);
+    W.LANGS.forEach(function (l) { card.txt[l].textContent = W.render(W.message(S.doc, l), x.name, x.extra && (l === "en" ? x.extra : x[l] || "…")); });
+    card.chips.forEach(function (b) { b.setAttribute("aria-pressed", String(b.textContent === x.extra)); });
+    card.tr.hidden = plain;
+    var miss = !plain && !(x.pa && x.hi);
+    card.trNote.hidden = !miss;
+    card.trNote.textContent = trFail && trFail === x.extra.toLowerCase() ? "No translation right now. Type it in the boxes above, or choose the language anyway. It is held until it is translated." : "Translating…";
+  }
+  /* Known words fill in at once. New ones go to Claude after a short pause in typing. */
+  function fill() {
+    if (!card) return;
+    clearTimeout(trT);
+    var x = W.tidy(card.extra.value);
+    card.pa.value = (x && W.word(S.doc, x, "pa")) || ""; card.hi.value = (x && W.word(S.doc, x, "hi")) || "";
+    preview();
+    if (x && !(card.pa.value && card.hi.value)) trT = setTimeout(function () { translate(x); }, 700);
+  }
+  function translate(x) {
+    var k = x.toLowerCase(); if (trBusy === k) return;
+    trBusy = k; trFail = "";
+    return lookup(x).then(function (r) {
+      if (!r || !r.pa || !r.hi) throw new Error("empty");
+      if (card && W.tidy(card.extra.value).toLowerCase() === k) { if (!card.pa.value) card.pa.value = r.pa; if (!card.hi.value) card.hi.value = r.hi; }
+    }).catch(function () { trFail = k; }).then(function () { trBusy = ""; if (S.view === "send") draw(); else { preview(); meter(); } });
+  }
+  /* Claude inside Realtor OS when it is switched on (config.js), otherwise Claude through the Mac sender. */
+  function lookup(x) {
+    var f = (window.CD_CONFIG || {}).features || {};
+    if (f.wishTranslate) return Store.invoke("translate-wish", { text: x }).then(function (r) { if (r && r.pa && r.hi) learn(x, r.pa, r.hi, true); return r; });
+    if (macState() === "off" || !S.mac.live) return Promise.reject(new Error("off"));
+    var texts = held().filter(function (t) { return t.toLowerCase() !== x.toLowerCase(); }); texts.unshift(x);
+    return Store.putOsDoc("wishes-need", { v: 1, at: Date.now(), texts: texts.slice(0, 20) }).then(function () {
+      var until = Date.now() + 45000;
+      function look() {
+        return Store.getOsDoc("wishes-words").then(function (w) {
+          S.shared = S.doc.shared = (w && w.words) || {};
+          var r = S.shared[x.toLowerCase()]; if (r) return r;
+          if (Date.now() > until) throw new Error("slow");
+          return new Promise(function (ok) { setTimeout(ok, 1500); }).then(look);
+        });
+      }
+      return look();
+    });
+  }
+  function held() { var seen = {}; return group().hold.map(function (c) { return S.doc.picks[c.id].extra; }).filter(function (x) { var k = x.toLowerCase(); if (seen[k]) return false; seen[k] = 1; return true; }); }
+  function learn(x, pa, hi, onlyNew) {
+    var k = x.toLowerCase();
+    if (!x || (!pa && !hi) || (W.word(S.doc, x, "pa") === pa && W.word(S.doc, x, "hi") === hi)) return;
+    change(function (d) { var w = Object.assign({}, d.words[k]); if (pa && !(onlyNew && w.pa)) w.pa = pa; if (hi && !(onlyNew && w.hi)) w.hi = hi; d.words[k] = w; });
+  }
+  function inRun(id) { return (running() || waitingForMac()) && S.ask && !!(S.ask.items || []).filter(function (i) { return i.id === id && st(id) === "wait"; }).length; }
+  function choose(l) {
+    if (!card || !l) return;
+    var c = card.c, id = c.id, x = parts(), s = st(id);
+    if (inRun(id)) { card.err.textContent = "This message is being sent now. Press Stop first to change it."; return; }
+    if (l !== "skip" && (s === "sent" || s === "unsure") && !S.doc.test && S.again !== id) { S.again = id; card.err.textContent = s === "sent" ? name(c) + " already got a message. Press the button again to send another." : "This one may have been sent. Check WhatsApp, then press the button again to send it."; return; }
+    S.again = "";
+    if (l !== "skip") learn(x.extra, x.pa, x.hi);
+    var pick = l === "skip" ? { lang: "skip", at: Date.now() } : { lang: l, at: Date.now() };
+    if (l !== "skip" && x.name) pick.name = x.name;
+    if (l !== "skip" && x.extra) pick.extra = x.extra;
+    if (S.doc.test) pick.test = true;
+    change(function (d) { d.picks[id] = pick; });
+    S.hist = S.hist.filter(function (i) { return i !== id; }).concat([id]); S.forced = null; S.q = "";
+    S.fresh = true; draw(); S.fresh = false;
+    if (window.scrollY > 260 && app.scrollIntoView) els.seg.scrollIntoView({ block: "start" });
+  }
+  function back() { var id = S.hist.pop(); if (id) { S.forced = id; S.q = ""; draw(); } }
+  function open(id) { S.forced = id; S.view = "choose"; S.q = ""; S.again = ""; draw(); window.scrollTo(0, 0); }
+  function finder() {
+    var list = h("ul", { class: "ws-list" });
+    function show() {
+      var q = S.q.trim().toLowerCase(), d = q.replace(/\D/g, ""); list.textContent = "";
+      if (q) S.people.filter(function (c) { return name(c).toLowerCase().indexOf(q) >= 0 || (d.length > 2 && W.digits(c.phone).indexOf(d) >= 0); }).slice(0, 25).forEach(function (c) { list.appendChild(line(c, label(c.id), "Open")); });
+      if (q && !list.children.length) list.appendChild(h("li", {}, [h("p", { text: "No one found." })]));
+    }
+    var i = h("input", { class: "ws-in", type: "search", placeholder: "Find someone", "aria-label": "Find someone by name or number", value: S.q, oninput: function () { S.q = i.value; show(); } });
+    show(); return h("section", { class: "ws-glass ws-card" }, [i, list]);
+  }
+  function line(c, sub, act) { return h("li", {}, [h("div", {}, [h("b", { text: name(c) }), h("p", { text: sub })]), h("button", { type: "button", text: act, "aria-label": act + " " + name(c), onclick: function () { open(c.id); } })]); }
+
+  /* ---------- the timer: seconds from one contact to the next, measured on the Mac ---------- */
+  function secs(ms) { var s = Math.max(0, ms) / 1000; return s < 60 ? s.toFixed(1) + " s" : Math.floor(s / 60) + " min " + Math.floor(s % 60) + " s"; }
+  function ticker(since) {
+    var t = h("span", { class: "ws-tick tn", "aria-hidden": "true" });
+    (function go() { t.textContent = secs(Date.now() - since); setTimeout(function () { if (t.isConnected) go(); }, 100); })();
+    return t;
+  }
+  function timesCard(run, live) {
+    var list = (run && run.times) || []; if (!list.length) return null;
+    var sum = list.reduce(function (a, x) { return a + x.ms; }, 0);
+    return h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Time per contact" }), h("span", { class: "tn", text: (live ? "So far " : "Total ") + secs(sum) })]),
+      h("ul", { class: "ws-list ws-times" }, list.slice().reverse().map(function (x) { return h("li", {}, [h("b", { text: S.by[x.id] ? name(S.by[x.id]) : "Contact" }), h("span", { class: "tn", text: (x.s === "sent" ? "" : "Not sent · ") + secs(x.ms) })]); }))]);
+  }
+
+  /* ---------- send ---------- */
+  function sendView() {
+    var g = group(), ready = g.wait.length, count = Math.min(Math.max(+S.limit || 1, 1), W.MAX_RUN, ready), ms = macState(), run = S.mac && S.mac.run, kids = [];
+    if (running()) {
+      kids = [h("p", { class: "ws-big tn" }, [n(run.sent), h("small", { text: "of " + n(run.goal) + " sent" })]), h("div", { class: "ws-meter" }, [h("i", { style: "width:" + run.sent * 100 / Math.max(run.goal, 1) + "%" })]),
+        h("div", { class: "ws-nowrow" }, [h("p", { role: "status", text: S.ask && S.ask.stop ? "Stopping." : run.now ? "Sending to " + run.now + "…" : run.note || "" }), run.now && run.since ? ticker(run.since) : null]),
+        h("p", { class: "ws-fine", text: "You can put your phone away. The Mac keeps going, as long as it stays unlocked and nobody uses it." }),
+        h("button", { class: "ws-btn stop", type: "button", text: "Stop", disabled: !!(S.ask && S.ask.stop), onclick: stop })];
+    } else if (waitingForMac()) {
+      kids = [h("p", { class: "ws-big", style: "font-size:34px", text: "Handing it to your Mac…" }), h("p", { class: "ws-fine", text: "This usually takes a few seconds." }), h("button", { class: "ws-btn stop", type: "button", text: "Cancel", onclick: stop })];
+    } else {
+      kids.push(h("p", { class: "ws-big tn" }, [n(ready), h("small", { text: ready === 1 ? "message ready" : "messages ready" })]));
+      if (run && run.note && Date.now() - (run.end || 0) < 86400000) kids.push(h("p", { class: "ws-fine", role: "status", text: "Last time: " + run.sent + " sent. " + run.note }));
+      if (ms !== "ready") kids.push(h("p", { class: "ws-note", text: { off: "The Mac sender is off. On your Mac, open Start WhatsApp Sender, then come back here.", locked: "Your Mac is locked. Unlock it to send.", nopermission: "Your Mac needs permission first: System Settings › Privacy & Security › Accessibility." }[ms] }));
+      if (ready && S.confirm) {
+        kids.push(h("p", { class: "ws-fine", text: "Send " + plural(count, "real WhatsApp message", "real WhatsApp messages") + " from your number now? The first is to " + name(g.wait[0]) + "." }));
+        kids.push(h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: S.busy ? "Starting…" : "Yes, send now", disabled: S.busy || ms !== "ready", onclick: function () { start(count); } }), h("button", { class: "ws-btn", type: "button", text: "Not yet", onclick: function () { S.confirm = false; view(); } })]));
+      } else if (ready) {
+        var btn = h("button", { class: "ws-btn go", type: "button", text: "Send " + plural(count, "message", "messages"), disabled: ms !== "ready", onclick: function () { S.confirm = true; S.err = ""; view(); } });
+        var time = h("p", { class: "ws-fine" }), num = h("input", { class: "ws-in ws-num tn", type: "number", inputmode: "numeric", min: "1", max: String(W.MAX_RUN), value: String(S.limit), "aria-label": "How many to send this time", oninput: function () { S.limit = num.value; tell(); } });
+        var tell = function () { var k = Math.min(Math.max(+S.limit || 1, 1), W.MAX_RUN, ready), m = W.minutes(k); btn.textContent = "Send " + plural(k, "message", "messages"); time.textContent = "Takes " + (m < 1 ? "under a minute" : m < 90 ? "about " + m + " minutes" : "about " + (m / 60).toFixed(1) + " hours") + ". They go out one after another."; };
+        tell(); kids.push(h("div", { class: "ws-row" }, [num, btn]), time);
+      } else kids.push(h("button", { class: "ws-btn", type: "button", text: "Choose people", onclick: function () { S.view = "choose"; draw(); } }));
+      if (g.hold.length) kids.push(h("p", { class: "ws-fine", text: plural(g.hold.length, "message is", "messages are") + " held until the added words are translated." }), h("button", { class: "ws-btn sm", type: "button", text: "Translate now", onclick: function (e) { e.target.disabled = true; e.target.textContent = "Translating…"; var x = S.doc.picks[g.hold[0].id].extra; trFail = ""; Promise.resolve(translate(x)).then(function () { S.err = trFail ? "No translation yet for \"" + x + "\". Open the person and type it, or try again later." : ""; draw(); }); } }));
+    }
+    if (S.err) kids.push(h("p", { class: "ws-note", role: "alert", text: S.err }));
+    var box = h("div", { class: "ws-send" }, [h("section", { class: "ws-glass ws-card" }, kids)]), side = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" });
+    var times = run && (running() || Date.now() - (run.end || 0) < 86400000) && !waitingForMac() ? timesCard(run, running()) : null;
+    if (times) side.appendChild(times);
+    var bad = g.notsent.concat(g.unsure);
+    if (bad.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Not sent" }), h("span", { text: "May not be on WhatsApp" })]), h("ul", { class: "ws-list" }, bad.map(function (c) { return line(c, st(c.id) === "unsure" ? "May have been sent. Check in WhatsApp." : CRM.fphone(c.phone), "Open"); }))]));
+    var up = g.wait.concat(g.hold);
+    if (up.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Up next" }), h("span", { class: "tn", text: n(up.length) })]), h("ul", { class: "ws-list" }, up.slice(0, 100).map(function (c) {
+      var p = S.doc.picks[c.id], w = W.word(S.doc, p.extra, p.lang); return line(c, W.LABEL[p.lang] + " · " + (w === null ? "needs translating: " + p.extra : W.render(W.message(S.doc, p.lang), p.name || "", w).split("\n")[0]), "Change");
+    })), up.length > 100 ? h("p", { class: "ws-fine", text: "And " + n(up.length - 100) + " more." }) : null]));
+    if (side.children.length) box.appendChild(side); else box.style.gridTemplateColumns = "minmax(0,1fr)";
+    return box;
+  }
+  function start(count) {
+    if (S.busy) return; S.busy = true; S.err = ""; view();
+    flush().then(function (ok) {
+      if (!ok) throw new Error("save");
+      return Promise.all([Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent")]);
+    }).then(function (r) {
+      S.mac = r[0]; S.sent = r[1] || {}; rev = S.mac && S.mac.rev;
+      if (macState() !== "ready") throw new Error("mac");
+      if (running()) throw new Error("run");
+      var items = group().wait.slice(0, count).map(function (c) { return W.item(S.doc, c); });
+      if (!items.length) throw new Error("none");
+      var ask = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), test: S.doc.test || null, stop: false, items: items };
+      return Store.putOsDoc("wishes-ask", ask).then(function () { S.ask = ask; });
+    }).catch(function (e) { S.err = { mac: "The Mac is not ready, so nothing was sent.", run: "The Mac is already sending.", none: "Nothing is ready to send." }[e.message] || "Could not reach the server, so nothing was sent. Try again."; })
+      .then(function () { S.busy = false; S.confirm = false; draw(); setTimeout(function () { if (waitingForMac()) return; if (S.view === "send") draw(); }, 121000); });
+  }
+  function stop() {
+    Store.getOsDoc("wishes-ask").then(function (a) { if (!a) return; a.stop = true; return Store.putOsDoc("wishes-ask", a).then(function () { S.ask = a; }); })
+      .catch(function () { S.err = "Could not reach the server. You can also stop it on the Mac."; }).then(function () { if (S.view === "send") draw(); });
+  }
+
+  /* ---------- messages ---------- */
+  function wordsView() {
+    var t = {}, note = h("p", { class: "ws-fine", role: "status", text: "The name goes in front, and added words go before the first exclamation mark." });
+    return h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-msgs" }, W.LANGS.map(function (l) { t[l] = h("textarea", { class: "ws-in", value: W.message(S.doc, l) }); return h("label", { class: "ws-f" }, [W.LABEL[l], t[l]]); })),
+      h("div", { class: "ws-row" }, [h("button", { class: "ws-btn", type: "button", text: "Save messages", onclick: function () {
+        var m = {}, bad = W.LANGS.filter(function (l) { m[l] = t[l].value.trim(); return !m[l]; });
+        if (bad.length) { note.textContent = W.LABEL[bad[0]] + " is empty."; return; }
+        change(function (d) { d.messages = m; }, true); flush().then(function (ok) { note.textContent = ok ? "Saved." : "Not saved yet. Trying again."; });
+      } })]), note]);
+  }
+
+  /* ---------- start ---------- */
+  function load() {
+    S.status = "load"; draw();
+    Promise.all([Store.loadAll(), Store.getOsDoc("wishes"), Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent"), Store.getOsDoc("wishes-ask"), Store.getOsDoc("wishes-words")]).then(function (r) {
+      S.people = W.people(r[0].contacts); S.by = {}; S.people.forEach(function (c) { S.by[c.id] = c; });
+      S.shared = (r[5] && r[5].words) || {}; take(r[1]); S.mac = r[2]; S.sent = r[3] || {}; S.ask = r[4]; rev = S.mac && S.mac.rev; S.status = "ok";
+      S.hist = Object.keys(S.doc.picks).sort(function (a, b) { return S.doc.picks[a].at - S.doc.picks[b].at; });
+      remember();
+      if (running()) S.view = "send";
+      draw(); setTimeout(poll, 3000);
+      Store.subscribeOsDoc("wishes", function (d) { if (saving) return; take(d); meter(); if (S.view === "send") view(); });
+    }).catch(function () { S.status = "off"; draw(); });
+  }
+  function toLogin() { try { window.location.replace("./"); } catch (e) {} }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
+  window.addEventListener("pagehide", function () { flush(); });
+  document.addEventListener("keydown", function (e) {
+    if (S.view !== "choose" || !card || e.metaKey || e.ctrlKey || e.altKey || e.repeat || /^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName)) return;
+    var l = { 1: "en", 2: "pa", 3: "hi", s: "skip", enter: "add" }[e.key.toLowerCase()]; if (l === "add") choose(card.lang); else if (l === "skip") choose(l); else if (l) select(l);
+  });
+
+  shell(); draw();
+  if (!Store || !Store.configured()) { toLogin(); return; }
+  Store.getSession().then(function (sess) { if (!sess) { toLogin(); return; } load(); });
+  Store.onAuth(function (ev, sess) { if (ev === "SIGNED_OUT" || (!sess && ev !== "INITIAL_SESSION")) setTimeout(toLogin, 0); });
+})();

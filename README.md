@@ -34,12 +34,12 @@ More > **Restore a backup** > choose your `closing-desk-backup-....json`. Goals 
 - More > **Download backup** after any big session. Keep that file somewhere private. It includes your notes.
 
 ## Home and the look (v2.0, Home redesigned in v2.9)
-- **Home** (`home.html`) opens first on a fresh launch. Order on a phone: date and refresh, theme and settings buttons; the headline with reached / tasks / habits meters; **Happening now**; **Next up** and up to five people; **Also today** (one list of every task: yours, Claude's, today's study day, today's vacation day and calendar events, with filter chips and an add box); **Waiting** (dots by hot, warm, cold, stale); **2027 goals**; **In motion**; **Five pillars**; **Around the desk** (Builders, Ready to email, Apple Calendar); the **Vacation week** study plan (until Nov 29) and **Your numbers** (folded). Tablet shows two columns; a laptop (1180 px and up) shows the list, the selected person and the summary cards side by side.
+- **Home** (`home.html`) opens first on a fresh launch. Order on a phone: date and refresh, theme and settings buttons; the headline with reached / tasks / habits meters; the **New Year wishes** button; **Happening now**; **Next up** and up to five people; **Also today** (one list of every task: yours, Claude's and calendar events, with filter chips and an add box); **Waiting** (dots by hot, warm, cold, stale); **2027 goals**; **In motion**; **Five pillars**; **Around the desk** (Builders, Ready to email, Apple Calendar) and **Your numbers** (folded). Tablet shows two columns; a laptop (1180 px and up) shows the list, the selected person and the summary cards side by side.
 - Home reads the same data as the other pages and uses the same rules: `crm-core.js` has who is due, the order, and what Talked / Messaged / No answer saves (it mirrors `touch()` in `app.js`); `day-core.js` has today's plan tasks (it mirrors the Board's day plan); `tasks-today.js` has your tasks and the calendar events, and `tasks-all.js` (with `tasks-all.css`) builds the one Today list and the Task lists card that Home and Tasks > Today both draw. `pillars-data.js` holds the five pillars (week plans, daily habits, the Communication rules, closing lines and word budgets). The Five pillars card on Home and the Pillar habits row in Today read it; a missing file just hides them.
 - Nothing new is stored. No new table, key or function. Logging a touch on Home saves through the same `patch_contact` call as Clients.
-- **Bottom bar (6, since v2.1):** Home, Tasks, Clients, Pipeline, Email, Builders. Settings is the sliders button in the page header (and the last item of the left menu on a laptop). Tasks has the sub-tabs Today, Board, Plan, Ideas, Notes; Vacation week opens from the cards.
+- **Bottom bar (6, since v2.1):** Home, Tasks, Clients, Pipeline, Email, Builders. Settings is the sliders button in the page header (and the last item of the left menu on a laptop). Tasks has the sub-tabs Today, Board, Plan, Ideas, Notes.
 - **Look:** `ros.css` is loaded last on every page and only overrides the shared color names, so each page keeps its own layout. Dark is the default; light is warm paper. Home sets its own colors in `home.css` (dark green with champagne gold, or ivory with antique gold). Fonts are Sora and DM Sans.
-- `dashboard.html` is now a redirect to Home. `dashboard.css` stays because the vacation page still uses it.
+- `dashboard.html` is now a redirect to Home.
 - Not covered by tests here: a real iPhone or Galaxy Tab, the live GitHub Pages site, a real iCloud calendar and the live database. Everything else was run in a browser against a copy of the database.
 
 ## Board and navigation (v1.11)
@@ -141,15 +141,6 @@ The card in app.js (`osStats`) and the SQL are tested to give identical numbers 
 ## Updating the app
 Change files in the repo, commit to `main`. Open the app twice (it updates in the background). If a phone seems stuck on an old version, close the app fully and reopen it.
 
-## Vacation week (v1.12)
-- `vacation.html` is a workspace for the Nov 18 to 29, 2026 plan: 12 day cards, 114 subtasks. Views: **Today** (default on a phone), **Board** (default on a laptop), **List**. Filters: category, status, text.
-- Plan text lives in `vacation-data.js` (IDs `VW-01` to `VW-12`, subtasks `VW-xx.n`, labelled "Entered by Shivam"). `vacation-core.js` holds the logic (Edmonton time, Next up, saving). `vacation.js` and `vacation.css` are the page.
-- Saving: one JSON document in the existing `os_docs` table, row id `vacation`. No new SQL. Seeding only adds missing IDs, so ticks and notes are never overwritten. "Check the plan data" at the bottom of the page re-runs it safely.
-- Fri Nov 27 (`VW-10`) is a protected family day: it is left out of progress and "not done".
-- The Board page and the Dashboard show a read-only "Today's plan" card (`VW.todaySummary`). They never write the vacation document.
-- Dashboard (v1.12) is simpler: go-to buttons, two headline cards, today's plan, and the rest under a collapsed "More detail".
-- `BACKLOG.md` is the canonical backlog (PLN-001, PLN-002).
-
 ## Today tab and Apple Calendar (v1.13)
 - The Board page has a **Today** tab (`tasks-today.js`, hash `#today`). One list for today: Apple Calendar events (labelled Calendar), tasks you add (Added by you), and today's plan tasks from the Board (From Claude). Unfinished tasks from earlier days carry over with their date.
 - Your tasks and the calendar link are saved in one `os_docs` row, id `today` (no new SQL). Calendar events themselves are never saved, only fetched.
@@ -176,6 +167,14 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 - Progress comes from the deals you already record (Mark closed > Sold a listing / Helped a buyer), by closing-date month. Pre-con vs resale and commercial deals are not tracked per deal yet.
 - Change the numbers in `map-data.js`. The page saves nothing except the **Use the MAP goals** button, which sets listings 6, buyers 18, year 2027 in your settings. New installs default to 6 and 18.
 
+## WhatsApp wishes (v2.12)
+
+- Home, then "WhatsApp wishes". Choose a language for each person on any device, then Send.
+- Your Mac does the sending through its WhatsApp app. Open Start WhatsApp Sender on the Mac, sign in once, and keep the Mac on and unlocked.
+- Choices, messages and results are private rows in `os_docs` (`wishes`, `wishes-ask`, `wishes-mac`, `wishes-sent`, `wishes-need`, `wishes-words`). No new table is needed.
+- It remembers how each person was written to (language, name in front, added words, occasion) in `style` inside the `wishes` row, and suggests it next time. Clear `picks` for a new occasion, never `style`, and change `OCCASION` in `wishes-core.js`. Test mode is not remembered.
+- Translation of typed words: deploy `supabase/functions/translate-wish` (same Anthropic key as Tell Claude), then set `wishTranslate: true` in `config.js`.
+
 ## Files
 | File | What it is |
 |---|---|
@@ -188,7 +187,6 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | `tasks.html`, `tasks.css`, `tasks.js`, `tasks-plan.js` | Win the Day (your daily 3 wins, notes, ideas, posts, and the Later list on the Plan tab for future tasks, saved as `later` in the os_docs document) |
 | `tasks-today.js` | The Today tab (v1.13, reworked in v2.0): your tasks, plan tasks and the calendar in one list, with All / Calendar / Mine / Claude |
 | `supabase/functions/calendar-feed/` | Reads an iCloud calendar link and returns today's events (v1.13) |
-| `vacation.html`, `vacation.css`, `vacation.js`, `vacation-core.js`, `vacation-data.js` | Vacation week workspace (v1.12) |
 | `home.html`, `home.css`, `home.js` | Home (v2.0): the first screen |
 | `map.html`, `map.css`, `map.js`, `map-data.js` | 2027 MAP (v2.10): the yearly plan and progress against it |
 | `builders.html`, `builders.css`, `builders.js`, `builders-ui.js`, `builders-views.js`, `builders-data.js`, `builders-core.js`, `builders-pdf.js` | Builders (v2.1): directory, monthly ask, replies, deals, client PDF. `builders-core.js` holds the rules and has no browser code |
@@ -196,7 +194,8 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | `vendor/jspdf.umd.min.js` | jsPDF 4.2.1 (MIT) for the client PDF |
 | `ros.css` | The Realtor OS look (colors, buttons, cards, bottom bar), loaded last on every page |
 | `crm-core.js`, `day-core.js`, `tasks-info.js` | Shared rules for Home: who is due and what a tap saves; today's plan tasks; plan task titles and descriptions |
-| `dashboard.html`, `dashboard.css` | `dashboard.html` redirects to Home; `dashboard.css` is still used by the vacation page |
+| `dashboard.html` | Redirects to Home |
+| `glass.css` | The glass look for every page: colours, glow, cards, floating bar. Loaded last |
 | `launch.js` | Opens Home first on a fresh launch; every later switch goes where it is told |
 | `osstats.js` | The one place the Reached numbers are counted, used by Today, Win the Day and the Dashboard |
 | `tell.js` | The Tell Claude box on Today: saves your note, asks the function, shows suggestions, applies what you tick |

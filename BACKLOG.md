@@ -5,23 +5,26 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 
 | ID | Story | Module | Priority | Milestone | Status |
 |---|---|---|---|---|---|
-| PLN-001 | Vacation week plan workspace | Realtor OS / Vacation week | P0 | Vacation week | Review |
+| PLN-001 | Vacation week plan workspace | Realtor OS / Vacation week | P0 | Vacation week | Removed in v2.12 |
 | PLN-002 | Simplify the Dashboard | Realtor OS / Dashboard | P1 | Vacation week | Review |
 | PLN-003 | Today tab with Apple Calendar | Realtor OS / Board | P0 | Vacation week | Review |
 | PLN-004 | Home page, new look, one Today list | Realtor OS / Home | P0 | v2.0 | Review |
 | PLN-005 | Builders: directory, monthly ask, replies, deals, client PDF | Realtor OS / Builders | P0 | v2.1 | Review |
-| PLN-006 | Vacation week card on Home (commercial licence study plan) | Realtor OS / Home | P1 | Vacation week | Review |
+| PLN-006 | Vacation week card on Home (commercial licence study plan) | Realtor OS / Home | P1 | Vacation week | Removed in v2.12 |
 | PLN-007 | One Today list: every task at a glance, tap to expand, split by source at the bottom | Realtor OS / Home, Tasks | P0 | v2.2 | Review |
 | PLN-008 | Five pillars: a Home card, daily habits in Today, Communication practice, steps under tasks, licence waiting | Realtor OS / Home, Tasks | P0 | v2.3 | Review |
 | PLN-009 | Clients: a Leads section on top, a slim Due list (name, type, status), tap a row for an action modal | Realtor OS / Clients | P0 | v2.4 | Review |
 | PLN-010 | Home: Pillars first, a compact Today, Reach directly under Today, the rest after | Realtor OS / Home | P0 | v2.5 | Review |
-| PLN-011 | Vacation week: study cut to one hour a day for Nov 25 to 29 | Realtor OS / Vacation week | P1 | v2.5.1 | Review |
+| PLN-011 | Vacation week: study cut to one hour a day for Nov 25 to 29 | Realtor OS / Vacation week | P1 | v2.5.1 | Removed in v2.12 |
 | PLN-012 | Ideas tab: a Prospecting ideas card (20 ways to find investors and estate buyers) | Realtor OS / Tasks | P0 | v2.6 | Review |
 | PLN-013 | Email: Ready to email count (Email tab and Home), setup steps, quick groups in Clients (Past clients, SOI, Contacted me) | Realtor OS / Email, Home, Clients | P0 | v2.7 | Review |
 | PLN-014 | Catch up view for overdue follow-ups: one-tap reach and outcomes, type chips, Spread these out with preview, Dec 31 pace card | Realtor OS / Clients | P0 | v2.8 | Review |
 | PLN-015 | Catch up: remove the Dec 31 goal card and pace; Spread these out uses only the number a day he picks (default 17) | Realtor OS / Clients | P1 | v2.8.1 | Review |
 | PLN-016 | Home redesign: Today's five, log from Home, layouts for phone, tablet and laptop (Home only) | Realtor OS / Home | P0 | v2.9 | Review |
 | PLN-017 | 2027 MAP: yearly plan page ($220K gross, 24 deals, monthly rhythm) linked from Home's goals card | Realtor OS / Home | P0 | v2.10 | Review |
+| PLN-019 | WhatsApp wishes: choose a language per person on any device, press Send, the Mac sends | Realtor OS / Wishes | P0 | v2.12 | Live |
+| PLN-021 | Send builder deals on WhatsApp with the wishes tool, suggesting each contact's last language, name and words | Realtor OS / Wishes | P1 | - | Idea |
+| PLN-020 | Glass look on every page (glass.css), wishes button on Home, Vacation week removed | Realtor OS / All pages | P0 | v2.12 | Live |
 
 ## PLN-001: Vacation week plan workspace
 
@@ -314,3 +317,16 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 5. Works at phone width with no sideways scroll, in dark and light.
 
 **Not verified:** a real iPhone and the live database write of the goals button.
+
+## PLN-019: WhatsApp wishes
+
+**Why:** Wish everyone Happy New Year in English, Punjabi or Hindi, choosing on the phone, without pressing Send in WhatsApp for each person.
+
+**Where:** `wishes.html`, linked from Home ("WhatsApp wishes"). The Mac sender is a separate program on the Mac, not in this repo.
+
+**Acceptance criteria**
+1. Shows every contact with a Canadian number, one at a time: English, Punjabi, Hindi or Skip.
+2. Name in front, optional Bro, Bhai or typed English words, translated into Punjabi and Hindi in English letters.
+3. Nothing is sent until Send is pressed and confirmed. The Mac then sends them one after another with no pause (about 7 seconds each), up to 100 at a time.
+4. Progress, Stop and results show on any device. Nobody is messaged twice unless chosen again on purpose.
+5. Test mode limits sending to one person, checked in the app and again on the Mac.

@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.10.0";
+  var APP_VERSION = "2.12.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,12 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.12.0", date: "2026-12-24", title: "New Year wishes, and a new look", items: [
+      "New: New Year wishes, a button near the top of Home. Pick English, Punjabi or Hindi for each person, add them to the send list, then press Send. Your Mac sends the WhatsApp messages.",
+      "It remembers the language, name and words you used for each person, and suggests them next time.",
+      "Every page now has the glass look: soft glow, frosted cards and the floating bar. Light and dark both work.",
+      "Vacation week is gone from Home, Tasks and the Board. Your saved ticks and notes were not deleted."
+    ] },
     { v: "2.10.0", date: "2026-12-16", title: "Your 2027 MAP", items: [
       "New 2027 MAP page (from the 2027 goals card on Home): $220K gross, $170K residential plus $50K commercial.",
       "24 deals at about $9,000 each: 6 listings and 18 buyers, 10 of them pre-con (5 paid in 2027, 5 in 2028).",
@@ -1345,7 +1351,7 @@
   function setTheme(t) {
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem("cd.theme", t); } catch (e) {}
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F5F3EE" : "#0A0D14");
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
     var b = $("#themeBtn"); if (b) b.setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode");
   }
   $("#themeBtn").addEventListener("click", function () { setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"); });

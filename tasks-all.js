@@ -1,29 +1,16 @@
 /* One list for the day. Home and Tasks > Today both draw it, so the counts always agree.
-   It brings four kinds of task into one place: yours, Claude's three, today's vacation-plan day, and today's licence study day, plus your calendar events.
+  It brings your tasks, Claude's three and your pillar habits into one place, plus your calendar events.
    Every row can open to show its subtasks. The split by source is a card at the bottom ("Task lists"), and tapping a source filters the list.
-   Reads: TDAY (tasks-today.js) for your tasks and calendar, VW (vacation-core.js) for the vacation plan, the plan passed in by the page for Claude's tasks.
-   Saves: your task ticks and study-step ticks through TDAY, vacation-plan ticks through VW. Nothing else is stored here except which rows are open (this tab only). */
+   Reads: TDAY (tasks-today.js) for your tasks and calendar, the plan passed in by the page for Claude's tasks.
+   Saves: your task ticks through TDAY. Nothing else is stored here except which rows are open (this tab only). */
 window.TALL = (function () {
   "use strict";
-  var TD = window.TDAY, VW = window.VW, PD = window.PIL_DATA || null;
-  var STUDY_END = "2026-11-29";
-  /* Commercial licence study plan: [date, weekday, day number, title, one line, setup to-dos]. The wording is yours; the to-dos are the actions in your Sun 22 line. */
-  var STUDY = [
-    ["2026-11-22", "Sun", "22", "Set up and find your gaps", "Book exam slot, order the HP 10bII+, take a prep exam cold.", ["Book exam slot", "Order the HP 10bII+", "Take a prep exam cold"]],
-    ["2026-11-23", "Mon", "23", "Markets and property types", "", []],
-    ["2026-11-24", "Tue", "24", "Investment analysis", "The maths day, all on the HP 10bII+.", []],
-    ["2026-11-25", "Wed", "25", "Leasing principles", "", []],
-    ["2026-11-26", "Thu", "26", "Rules, ethics and common errors", "", []],
-    ["2026-11-27", "Fri", "27", "Fix weak spots, first practice exam", "", []],
-    ["2026-11-28", "Sat", "28", "Full timed mock", "100 questions, 70% to pass. Review every miss.", []],
-    ["2026-11-29", "Sun", "29", "Light review, then rest", "Confirm ID, calculator, test centre.", []]
-  ];
-  var LOOP = ["Learn it", "Get quizzed by Claude", "Calculator reps"];
+  var TD = window.TDAY, PD = window.PIL_DATA || null;
   var SRC = {
-    me: { label: "Mine", cls: "me" }, cl: { label: "Claude", cls: "cl" }, pl: { label: "Pillar habits", cls: "pl" }, st: { label: "Study", cls: "st" },
-    vw: { label: "Vacation week", cls: "vw" }, cal: { label: "Calendar", cls: "cal" }
+    me: { label: "Mine", cls: "me" }, cl: { label: "Claude", cls: "cl" }, pl: { label: "Pillar habits", cls: "pl" },
+    cal: { label: "Calendar", cls: "cal" }
   };
-  var ORDER = ["me", "cl", "pl", "st", "vw", "cal"];
+  var ORDER = ["me", "cl", "pl", "cal"];
   var LIST_MAX = 9;
 
   /* ---------- small helpers ---------- */
@@ -58,7 +45,6 @@ window.TALL = (function () {
   }
 
   /* ---------- the model ---------- */
-  function vdoc() { return VW && VW.get ? safe(VW.get, null) : null; }
   function cap(s) { s = String(s || ""); return s.charAt(0).toUpperCase() + s.slice(1); }
 
   var M_pil = null;
@@ -79,7 +65,7 @@ window.TALL = (function () {
     var flags = TD.flags(), licOk = !PD || !!flags["pl-lic-approved"], paused = 0; /* without the pillars file there is nothing to approve on, so nothing is paused */
     /* Until the course is approved, Claude's study tasks wait (the Board still has them). */
     var plan = (ctx.plan || []).filter(function (p) { if (!licOk && (p.tag === "STUDY" || p.role === "STUDY")) { paused++; return false; } return true; });
-    var B = TD.model(plan), td = B.td, nm = B.nm, items = [], doc = vdoc(), now = { date: td, min: nm };
+    var B = TD.model(plan), td = B.td, nm = B.nm, items = [];
 
     B.items.forEach(function (it) {
       if (it.src === "cal") {
@@ -93,36 +79,6 @@ window.TALL = (function () {
       }
     });
 
-    /* vacation plan: today's parent task and its timed subtasks */
-    var vwItem = null, earlier = 0;
-    if (doc && VW && VW.inRange(td)) {
-      var p = VW.parentOn(doc, td);
-      if (p && p.family) {
-        vwItem = { key: "vw:" + p.id, src: "vw", title: "Family day. Nothing scheduled.", full: p.title, done: false, family: true, subs: [], ord: 0 };
-      } else if (p) {
-        var nx = VW.nextUp(doc, now), st = VW.parentStats(doc, p.id);
-        var subs = VW.sorted(doc, p.id).map(function (s) {
-          var ended = s.s != null && !s.open && (s.e != null ? s.e <= nm : s.s < nm);
-          return { id: s.id, title: s.title, time: VW.fmtRange(s), done: !!s.done, past: !s.done && ended, now: !s.done && !s.open && s.s != null && s.e != null && s.s <= nm && nm < s.e, next: !!(nx && nx.id === s.id), cat: s.cat, details: s.details || "", kind: "vw", s: s.s, e: s.e, open: !!s.open };
-        });
-        vwItem = { key: "vw:" + p.id, src: "vw", title: p.title, full: p.title, note: p.details || "", done: st.total > 0 && st.done === st.total, subs: subs, prog: { done: st.done, total: st.total }, nextSub: nx ? { title: nx.title, text: VW.fmtRange(nx) } : null, ord: 0 };
-      }
-    }
-    if (doc && VW) VW.parentsList(doc).forEach(function (q) { earlier += VW.overdueCount(doc, q, now); });
-    if (vwItem) items.push(vwItem);
-
-    /* study day */
-    var si = -1; STUDY.forEach(function (r, i) { if (r[0] === td) si = i; });
-    var stItem = null;
-    if (si >= 0 && licOk) {
-      var r = STUDY[si], list = (r[5] || []).concat(LOOP), ss = list.map(function (t, i) {
-        var id = "vwk-" + td + "-" + (i + 1);
-        return { id: id, title: t, done: !!flags[id], kind: "st", loop: i >= (r[5] || []).length };
-      }), sdn = ss.filter(function (x) { return x.done; }).length;
-      stItem = { key: "st:" + td, src: "st", title: r[3], full: r[3], note: r[4], dayNo: si + 1, dayOf: STUDY.length, done: sdn === ss.length, subs: ss, prog: { done: sdn, total: ss.length }, ord: 0 };
-      items.push(stItem);
-    }
-
     /* pillar habits: one row, grouped by pillar */
     var plItem = null, pil = pillarsModel(td, flags, licOk);
     if (pil && pil.total) {
@@ -132,20 +88,20 @@ window.TALL = (function () {
     }
     M_pil = pil;
 
-    /* order: happening now, timed, carried over, yours, Claude, pillar habits, study, vacation, past timed, done */
+    /* order: happening now, timed, carried over, yours, Claude, pillar habits, past timed, done */
     function rank(it) {
       if (it.done) return 9;
       if (it.src === "cal") return it.past ? 8 : it.now ? 0 : 1;
       if (it.min != null) return it.past ? 8 : 1;
       if (it.late) return 2;
-      return { me: 3, cl: 4, pl: 4.5, st: 5, vw: 6 }[it.src] || 7;
+      return { me: 3, cl: 4, pl: 4.5 }[it.src] || 7;
     }
     items.forEach(function (it, i) { it.rank = rank(it); it.idx = i; });
     items.sort(function (a, b) { return a.rank - b.rank || (a.min != null && b.min != null ? a.min - b.min : 0) || (a.carried && b.carried ? (a.carried < b.carried ? -1 : 1) : 0) || (a.ord || 0) - (b.ord || 0) || a.idx - b.idx; });
 
     /* totals: calendar events and the family day are not tasks */
     var tasks = items.filter(function (it) { return it.src !== "cal" && !it.family; });
-    var M = { td: td, nm: nm, list: items, total: tasks.length, done: tasks.filter(function (it) { return it.done; }).length, open: tasks.filter(function (it) { return !it.done; }).length, later: B.later || [], connected: B.connected, calState: B.calState, base: B, earlier: earlier };
+    var M = { td: td, nm: nm, list: items, total: tasks.length, done: tasks.filter(function (it) { return it.done; }).length, open: tasks.filter(function (it) { return !it.done; }).length, later: B.later || [], connected: B.connected, calState: B.calState, base: B };
     M.events = items.filter(function (it) { return it.src === "cal"; }).length;
     M.pil = M_pil; M.licOk = licOk; M.paused = paused;
 
@@ -158,11 +114,6 @@ window.TALL = (function () {
       if (it.src === "cal" && !it.allDay && !it.past && !it.now && it.min > nm) cand({ title: it.title, text: it.text, min: it.min, src: "cal" });
       if (it.src === "me" && it.min != null && !it.past && it.min > nm) cand({ title: it.title, text: it.text, min: it.min, src: "me", id: it.id });
     });
-    if (vwItem && vwItem.subs) vwItem.subs.forEach(function (s) {
-      if (s.done || s.open || s.s == null) return;
-      if (!nowIt && s.now) nowIt = { title: s.title, text: s.time, src: "vw" };
-      if (s.s > nm) cand({ title: s.title, text: s.time, min: s.s, src: "vw" });
-    });
     for (var i = 0; i < items.length; i++) { if (items[i].rank >= 2 && items[i].rank <= 7 && !items[i].done && items[i].src !== "cal" && !items[i].family) { firstOpen = items[i]; break; } }
     M.now = nowIt; M.nextTimed = nextT; M.firstOpen = firstOpen;
 
@@ -170,10 +121,8 @@ window.TALL = (function () {
     function agg(src, cb) { var a = items.filter(function (it) { return it.src === src && !it.family; }); return cb ? cb(a) : a; }
     function sum(a, subs) { var d = 0, t = 0; a.forEach(function (it) { if (subs && it.prog) { d += it.prog.done; t += it.prog.total; } else { t += 1; if (it.done) d += 1; } }); return { done: d, total: t }; }
     M.lists = ORDER.map(function (src) {
-      var a = agg(src), r2 = src === "cal" ? { done: 0, total: M.events } : sum(a, src === "vw" || src === "st" || src === "pl"), o = { src: src, label: SRC[src].label, done: r2.done, total: r2.total, sub: "", text: "" };
+      var a = agg(src), r2 = src === "cal" ? { done: 0, total: M.events } : sum(a, src === "pl"), o = { src: src, label: SRC[src].label, done: r2.done, total: r2.total, sub: "", text: "" };
       if (src === "cal") { o.text = !M.connected ? "Not connected" : r2.total ? plural(r2.total, "event", "events") : "No events"; if (!M.connected) o.sub = "Connect Apple Calendar"; }
-      else if (src === "vw") { o.text = !vwItem ? "No plan today" : vwItem.family ? "Family day" : r2.done + " of " + r2.total + " subtasks done"; if (vwItem && vwItem.family) o.sub = "Nothing scheduled"; if (earlier > 0) o.sub = plural(earlier, "subtask", "subtasks") + " not ticked on earlier days"; }
-      else if (src === "st") { if (!licOk) { o.text = "Paused"; o.sub = "Waiting for your course approval" + (paused ? " · " + plural(paused, "task", "tasks") + " on hold" : ""); } else { o.text = !stItem ? "No study day today" : r2.done + " of " + r2.total + " subtasks done"; if (stItem) o.sub = "Commercial licence · day " + stItem.dayNo + " of " + stItem.dayOf; } }
       else if (src === "pl") { o.text = !pil || !pil.total ? "No habits today" : r2.done + " of " + r2.total + " habits done"; o.sub = "Five pillars"; }
       else o.text = r2.total ? r2.done + " of " + r2.total + " done" : "Nothing today";
       return o;
@@ -206,12 +155,6 @@ window.TALL = (function () {
     else if (it.src === "me") { if (it.late) bits.push("From " + TD.dateLabel(it.carried, { weekday: "short", month: "short", day: "numeric" })); else if (it.text) bits.push(it.text); if (it.prog) bits.push(it.prog.done + "/" + it.prog.total + " steps"); }
     else if (it.src === "pl") { bits.push("Five pillars"); bits.push(it.prog.done + "/" + it.prog.total); }
     else if (it.src === "cl") { bits.push(it.state === "done" ? "Done" : it.state === "doing" ? "Doing now" : it.mins ? "About " + it.mins + " min" : "To do"); if (it.prog && it.prog.total > 1 && it.state !== "done") bits.push(plural(it.prog.total, "step", "steps")); }
-    else if (it.src === "st") { bits.push("Commercial licence · day " + it.dayNo + " of " + it.dayOf); bits.push(it.prog.done + "/" + it.prog.total); }
-    else if (it.src === "vw") {
-      if (it.family) return [];
-      bits.push(it.prog.done + "/" + it.prog.total);
-      if (it.nextSub && !it.done) bits.push("Next " + it.nextSub.text + " · " + it.nextSub.title);
-    }
     return bits.filter(Boolean);
   }
   function subRow(s, it, scope) {
@@ -227,7 +170,7 @@ window.TALL = (function () {
     li.appendChild(h("span", { class: "tl-ck sm" }, [cb, h("span", { class: "tl-box", "aria-hidden": "true", html: SVG.check })]));
     li.appendChild(h("label", { class: "tl-sb", "for": id }, [
       h("span", { class: "tl-sn" }, [s.title, s.now ? h("span", { class: "tl-pill", text: "Now" }) : s.next ? h("span", { class: "tl-pill soft", text: "Next" }) : null]),
-      s.time || (s.kind === "st" && s.loop) ? h("span", { class: "tl-sm", text: s.time || "Daily loop" }) : null
+      s.time ? h("span", { class: "tl-sm", text: s.time }) : null
     ]));
     return li;
   }
@@ -256,11 +199,10 @@ window.TALL = (function () {
     if (it.note) d.appendChild(h("p", { class: "tl-full", text: it.note }));
     var ul = h("ul", { class: "tl-subs" }); it.subs.forEach(function (s) { ul.appendChild(subRow(s, it)); }); d.appendChild(ul);
     if (it.src === "pl") { d.appendChild(h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn ghost", href: (o && o.pillarsHref) || "#hmPillars" }, ["Open the five pillars", ic("go")])])); return d; }
-    d.appendChild(h("div", { class: "tl-acts" }, [it.src === "vw" ? h("a", { class: "tl-btn ghost", href: "vacation.html#today" }, ["Open the vacation plan", ic("go")]) : h("a", { class: "tl-btn ghost", href: (o && o.studyHref) || "#hmVwk" }, ["See the 8-day study plan", ic("go")])]));
     return d;
   }
   function row(it, o) {
-    var expandable = it.src !== "cal" || !!it.loc, open = expandable && !!openMap[it.key] && !(it.src === "vw" && it.family);
+    var expandable = it.src !== "cal" || !!it.loc, open = expandable && !!openMap[it.key];
     if (it.family) expandable = false;
     var li = h("li", { class: "tl-i " + SRC[it.src].cls + (open ? " open" : "") + (it.done ? " done" : "") + (it.late && !it.done ? " late" : "") + (it.past && !it.done ? " past" : "") + (it.now ? " now" : ""), "data-key": it.key });
     var r = h("div", { class: "tl-r" });
@@ -366,7 +308,7 @@ window.TALL = (function () {
     if (p.id === "lic") {
       var ap = !!flags["pl-lic-approved"];
       d.appendChild(h("div", { class: "tl-box2" }, [
-        h("p", { text: ap ? "Approved. The 8-day study plan and Claude's study tasks are back on your list." : "On hold until the course is approved. The study plan and Claude's study tasks are paused, not deleted." }),
+        h("p", { text: ap ? "Approved. Claude's study tasks are back on your list." : "On hold until the course is approved. Claude's study tasks are paused, not deleted." }),
         h("div", { class: "tl-acts" }, [h("button", { type: "button", class: "tl-btn" + (ap ? " ghost" : ""), "data-tl-lic": ap ? "0" : "1" }, [ap ? "Undo: not approved yet" : "I'm approved"])])
       ]));
     }
@@ -504,8 +446,7 @@ window.TALL = (function () {
     var t = e.target; if (!t || !t.matches) return;
     if (t.matches("input[data-sk]")) {
       var kind = t.getAttribute("data-sk"), id = t.getAttribute("data-id");
-      if (kind === "vw" && VW) VW.toggle(id, t.checked); else if (kind === "st") TD.flag(id, t.checked, t.getAttribute("data-title"));
-      else if (kind === "pl") TD.flag(id, t.checked, t.getAttribute("data-title"), "pl"); else if (kind === "ms") TD.toggleSub(t.getAttribute("data-tid"), id, t.checked);
+      if (kind === "pl") TD.flag(id, t.checked, t.getAttribute("data-title"), "pl"); else if (kind === "ms") TD.toggleSub(t.getAttribute("data-tid"), id, t.checked);
       repaint(); return;
     }
     if (t.id === "tlDate") { var td = TD.todayStr(); F.date = t.value && t.value > td ? t.value : ""; repaint(); return; }
@@ -537,14 +478,11 @@ window.TALL = (function () {
   }
 
   var started = false;
-  /* o.live: this page has no other live document, so the vacation plan may take the page's one live channel (Home).
-     The Board page keeps that channel for its own document, so there the vacation plan is loaded once and not followed live. */
   function start(o) {
     if (started) return; started = true;
     if (TD && TD.on) TD.on(function (k) { if (k !== "status") repaint(); });
-    if (VW && VW.open) { try { VW.onChange(repaint); VW.open({ quiet: !(o && o.live) }); } catch (e) {} }
     setInterval(function () { if (document.visibilityState === "visible") repaint(); }, 60000);
   }
 
-  return { model: model, draw: draw, repaint: repaint, start: start, grabFocus: grabFocus, STUDY: STUDY, LOOP: LOOP, STUDY_END: STUDY_END, setFilter: function (f) { filter = f || null; repaint(); }, _form: F };
+  return { model: model, draw: draw, repaint: repaint, start: start, grabFocus: grabFocus, setFilter: function (f) { filter = f || null; repaint(); }, _form: F };
 })();

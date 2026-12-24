@@ -10,7 +10,7 @@ window.ROS = (function(){
 
   function phaseOf(d){
     if(d<='2026-11-20') return {id:'p1',name:'Phase 1 · Foundation and course enrolment'};
-    if(d<='2026-11-29') return {id:'vac',name:'Vacation · Commercial licence study'};
+    if(d<='2026-11-29') return {id:'vac',name:'Commercial licence study'};
     if(d<='2026-12-09') return {id:'p2',name:'Phase 2 · Warm contacts first'};
     if(d<='2026-12-20') return {id:'p3',name:'Phase 3 · Everyone else'};
     return {id:'p4',name:'Phase 4 · Finish and year-end'};

@@ -38,7 +38,16 @@
       return r.data.session;
     });
   }
-  function signOut() { unsubscribe(); if (docChannel && sb) { try { sb.removeChannel(docChannel); } catch (e) {} docChannel = null; } return client().auth.signOut().then(function () {}, function () {}); }
+  function signOut() { unsubscribe(); if (docChannel && sb) { try { sb.removeChannel(docChannel); } catch (e) {} docChannel = null; } return client().auth.signOut().then(function () {}, function () {}).then(wipe); }
+  /* Signing out leaves nothing private on the device: saved copies of contacts, tasks, calendar, the Mac link and the login itself
+     (Supabase keeps the login when the server could not be reached). Look settings and two bookkeeping keys without client details stay. */
+  function wipe() {
+    try {
+      var keep = { "cd.theme": 1, "cd.seen": 1, "cd.dev": 1, "cd.bld.jr": 1 };
+      Object.keys(localStorage).forEach(function (k) { if (!keep[k]) localStorage.removeItem(k); });
+      sessionStorage.clear();
+    } catch (e) {}
+  }
   function userId() { return client().auth.getSession().then(function (r) { var s = r && r.data && r.data.session; return s ? s.user.id : null; }); }
 
   /* ---------- reads ---------- */

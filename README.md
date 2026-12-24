@@ -171,6 +171,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 
 - Home, then "WhatsApp wishes". Choose a language for each person on any device, then Send.
 - Your Mac does the sending through its WhatsApp app. Open Start WhatsApp Sender on the Mac, sign in once, and keep the Mac on and unlocked.
+- Every send request is signed with a code made on the Mac (`link.json` in the sender's folder) and typed once into each device (`cd.maclink` in localStorage). The Mac ignores unsigned, changed, old or repeated requests. Never store the code in the database or this repo. Signing out removes it from the device.
 - Choices, messages and results are private rows in `os_docs` (`wishes`, `wishes-ask`, `wishes-mac`, `wishes-sent`, `wishes-need`, `wishes-words`). No new table is needed.
 - It remembers how each person was written to (language, name in front, added words, occasion) in `style` inside the `wishes` row, and suggests it next time. Clear `picks` for a new occasion, never `style`, and change `OCCASION` in `wishes-core.js`. Test mode is not remembered.
 - Translation of typed words: deploy `supabase/functions/translate-wish` (same Anthropic key as Tell Claude), then set `wishTranslate: true` in `config.js`.

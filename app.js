@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.12.0";
+  var APP_VERSION = "2.12.1";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,11 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.12.1", date: "2026-12-24", title: "Security check", items: [
+      "New Year wishes: link each phone or computer to your Mac once with a code shown on the Mac. Without it, nobody can make your Mac send, even with your login.",
+      "Signing out now clears saved client details from that device.",
+      "The app can only talk to your own database, and can't be opened inside another website."
+    ] },
     { v: "2.12.0", date: "2026-12-24", title: "New Year wishes, and a new look", items: [
       "New: New Year wishes, a button near the top of Home. Pick English, Punjabi or Hindi for each person, add them to the send list, then press Send. Your Mac sends the WhatsApp messages.",
       "It remembers the language, name and words you used for each person, and suggests them next time.",
@@ -1012,7 +1017,8 @@
   }
   function csvOf(rows) {
     var head = ["First name", "Last name", "Email", "Phone", "Province", "City", "Source", "Temperature", "Stage", "Tags"];
-    var q = function (v) { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    /* A leading =, +, - or @ would run as a formula in Excel or Sheets, so it is made plain text. Phone numbers are left alone. */
+    var q = function (v) { v = String(v == null ? "" : v); if (/^[=+\-@\t\r]/.test(v) && !/^[+-]?[\d\s().-]+$/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     return [head.join(",")].concat(rows.map(function (c) { return [c.first, c.last, c.email, c.phone, c.province, c.city, c.source, c.temp, c.stage, (c.tags || []).join(" ")].map(q).join(","); })).join("\n");
   }
   /* Hands the file to the iPhone share sheet (Save to Files) when it can, otherwise a normal download. Resolves true if a file was handed over. */

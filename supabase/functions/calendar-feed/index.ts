@@ -1,11 +1,11 @@
 // Supabase Edge Function: calendar-feed
 // Reads Shivam's iCloud "Public Calendar" link and returns the events for ONE day (America/Edmonton).
-// It is read only: it never writes to the database and never stores the link. Deploy with JWT verification ON,
-// so only the signed-in Closing Desk user can call it.
+// It is read only: it never writes to the database and never stores the link. JWT verification stays ON, and the function
+// also checks the login itself: the public app key alone passes the platform check, so it must be refused here.
 //
 // Body: { "url": "webcal://p12-caldav.icloud.com/published/2/...", "date": "2026-11-19" }
 // Reply: { "events": [{ id, title, allDay, start, end, startMs, endMs, location }], "fetchedAt": "ISO time" }
-// Errors: { "error": "bad_url" | "bad_date" | "fetch_failed" | "not_calendar" | "too_big" | "parse_failed" }
+// Errors: { "error": "unauthorized" | "bad_url" | "bad_date" | "fetch_failed" | "not_calendar" | "too_big" | "parse_failed" }
 import ICAL from "npm:ical.js@1.5.0";
 import { eventsForDay } from "./ical-today.mjs";
 
@@ -20,6 +20,17 @@ const MAX_BYTES = 5_000_000;
 
 function reply(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "content-type": "application/json" } });
+}
+// Only a signed-in Realtor OS user may call this. The public key alone is rejected.
+async function signedIn(req: Request): Promise<boolean> {
+  const auth = req.headers.get("authorization") ?? "";
+  if (!auth.startsWith("Bearer ")) return false;
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
+    headers: { authorization: auth, apikey: req.headers.get("apikey") || (Deno.env.get("SUPABASE_ANON_KEY") ?? "") },
+  }).catch(() => null);
+  if (!r || !r.ok) return false;
+  const user = await r.json().catch(() => null);
+  return !!(user && user.id);
 }
 /** Only iCloud calendar hosts over https. webcal:// is the same address as https://. */
 function cleanUrl(raw: unknown): URL | null {
@@ -36,9 +47,10 @@ function cleanUrl(raw: unknown): URL | null {
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return reply(405, { error: "bad_request" });
+  if (!(await signedIn(req))) return reply(401, { error: "unauthorized" });
   let body: { url?: unknown; date?: unknown };
   try { body = await req.json(); } catch { return reply(400, { error: "bad_request" }); }
-  let u = cleanUrl(body.url);
+  let u = cleanUrl(body?.url);
   if (!u) return reply(400, { error: "bad_url" });
   const date = typeof body.date === "string" ? body.date : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return reply(400, { error: "bad_date" });

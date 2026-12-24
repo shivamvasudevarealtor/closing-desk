@@ -67,6 +67,31 @@
     }).catch(function () {}).then(function () { setTimeout(poll, running() || waitingForMac() ? 1200 : 8000); });
   }
 
+  /* ---------- the link with the Mac: a code made on the Mac and typed here once. It signs every send request.
+     It stays on this device and never goes to the database, so a login alone is not enough to send. ---------- */
+  var LINK = "cd.maclink";
+  function linkCode() { try { return localStorage.getItem(LINK) || ""; } catch (e) { return ""; } }
+  function hex(buf) { return Array.from(new Uint8Array(buf)).map(function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function codeId(code) { return crypto.subtle.digest("SHA-256", new TextEncoder().encode("id:" + code)).then(function (b) { return hex(b).slice(0, 8); }); }
+  function sign(text) {
+    var enc = new TextEncoder();
+    return crypto.subtle.importKey("raw", enc.encode(linkCode()), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+      .then(function (k) { return crypto.subtle.sign("HMAC", k, enc.encode(text)); }).then(hex);
+  }
+  function checkLink() { var c = linkCode(); return (c ? codeId(c) : Promise.resolve("")).then(function (id) { S.link = id; }, function () { S.link = ""; }); }
+  function linked() { return !!(S.link && S.mac && S.mac.link === S.link); }
+  function linkForm() {
+    var inp = h("input", { class: "ws-in", maxlength: "40", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "XXXX-XXXX-XXXX-XXXX-XXXX", "aria-label": "Phone code from your Mac" });
+    return h("form", { class: "ws-link", onsubmit: function (e) {
+      e.preventDefault(); var c = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      codeId(c).then(function (id) {
+        if (!S.mac || id !== S.mac.link) { S.err = "That code does not match your Mac. Check it and try again."; view(); return; }
+        try { localStorage.setItem(LINK, c); } catch (x) {}
+        S.link = id; S.err = linkCode() === c ? "" : "This browser would not save the code."; view();
+      });
+    } }, [h("p", { class: "ws-fine", text: "Link this device once, so only your own devices can make your Mac send. On your Mac, open the WhatsApp sender page and press Show my phone code." }), inp, h("button", { class: "ws-btn go", type: "submit", text: "Link this device" })]);
+  }
+
   /* ---------- counts ---------- */
   function group() {
     var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [] };
@@ -290,7 +315,8 @@
       kids.push(h("p", { class: "ws-big tn" }, [n(ready), h("small", { text: ready === 1 ? "message ready" : "messages ready" })]));
       if (run && run.note && Date.now() - (run.end || 0) < 86400000) kids.push(h("p", { class: "ws-fine", role: "status", text: "Last time: " + run.sent + " sent. " + run.note }));
       if (ms !== "ready") kids.push(h("p", { class: "ws-note", text: { off: "The Mac sender is off. On your Mac, open Start WhatsApp Sender, then come back here.", locked: "Your Mac is locked. Unlock it to send.", nopermission: "Your Mac needs permission first: System Settings › Privacy & Security › Accessibility." }[ms] }));
-      if (ready && S.confirm) {
+      if (ms !== "off" && !linked()) kids.push(linkForm());
+      else if (ready && S.confirm) {
         kids.push(h("p", { class: "ws-fine", text: "Send " + plural(count, "real WhatsApp message", "real WhatsApp messages") + " from your number now? The first is to " + name(g.wait[0]) + "." }));
         kids.push(h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: S.busy ? "Starting…" : "Yes, send now", disabled: S.busy || ms !== "ready", onclick: function () { start(count); } }), h("button", { class: "ws-btn", type: "button", text: "Not yet", onclick: function () { S.confirm = false; view(); } })]));
       } else if (ready) {
@@ -323,11 +349,13 @@
       S.mac = r[0]; S.sent = r[1] || {}; rev = S.mac && S.mac.rev;
       if (macState() !== "ready") throw new Error("mac");
       if (running()) throw new Error("run");
+      if (!linked()) throw new Error("link");
       var items = group().wait.slice(0, count).map(function (c) { return W.item(S.doc, c); });
       if (!items.length) throw new Error("none");
       var ask = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), at: Date.now(), test: S.doc.test || null, stop: false, items: items };
-      return Store.putOsDoc("wishes-ask", ask).then(function () { S.ask = ask; });
-    }).catch(function (e) { S.err = { mac: "The Mac is not ready, so nothing was sent.", run: "The Mac is already sending.", none: "Nothing is ready to send." }[e.message] || "Could not reach the server, so nothing was sent. Try again."; })
+      ask.pack = JSON.stringify({ id: ask.id, at: ask.at, test: ask.test, items: items });
+      return sign(ask.pack).then(function (sig) { ask.sig = sig; return Store.putOsDoc("wishes-ask", ask); }).then(function () { S.ask = ask; });
+    }).catch(function (e) { S.err = { mac: "The Mac is not ready, so nothing was sent.", link: "This device is not linked to your Mac, so nothing was sent.", run: "The Mac is already sending.", none: "Nothing is ready to send." }[e.message] || "Could not reach the server, so nothing was sent. Try again."; })
       .then(function () { S.busy = false; S.confirm = false; draw(); setTimeout(function () { if (waitingForMac()) return; if (S.view === "send") draw(); }, 121000); });
   }
   function stop() {
@@ -359,6 +387,7 @@
       if (running()) S.view = "send";
       draw(); setTimeout(poll, 3000);
       Store.subscribeOsDoc("wishes", function (d) { if (saving) return; take(d); meter(); if (S.view === "send") view(); });
+      return checkLink().then(function () { if (S.view === "send") view(); });
     }).catch(function () { S.status = "off"; draw(); });
   }
   function toLogin() { try { window.location.replace("./"); } catch (e) {} }

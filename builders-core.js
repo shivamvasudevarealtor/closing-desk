@@ -612,7 +612,7 @@
   }
 
   /* ---------- CSV ---------- */
-  function csvCell(v) { var s = str(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function csvCell(v) { var s = str(v); if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s().-]+$/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
   function toCsv(cols, rows) { return [cols.map(csvCell).join(",")].concat(rows.map(function (r) { return cols.map(function (c) { return csvCell(r[c]); }).join(","); })).join("\r\n"); }
   function parseCsv(text) {
     var rows = [], row = [], cell = "", q = false, i, c, t = str(text).replace(/^\uFEFF/, "");

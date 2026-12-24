@@ -7,6 +7,7 @@
     if (attrs) Object.keys(attrs).forEach(function (k) {
       var v = attrs[k]; if (v === false || v == null) return;
       if (k === "class") el.className = v; else if (k === "text") el.textContent = v; else if (k === "html") el.innerHTML = v;
+      else if (k === "href" && !/^(https?:|mailto:|tel:|blob:|#|[\w.-]+\.html)/i.test(String(v).trim())) return;   // no javascript: or data: links from outside text
       else if (k === "value") el.value = v; else if (k.slice(0, 2) === "on" && typeof v === "function") el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? "" : v);
     });

@@ -39,7 +39,6 @@
   function pad(x) { return ("0" + x).slice(-2); }
   function cap(s) { s = String(s || ""); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
   function edmToday() { return TD.todayStr(); }
-  function calgaryHour() { try { return Number(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()).replace(/\D/g, "")); } catch (e) { return new Date().getHours(); } }
   function clock(ms) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ms)).replace(/\./g, "").toUpperCase(); } catch (e) { return ""; } }
   function fdate(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }); }
   function pct(x, total) { return total > 0 ? Math.min(100, Math.round(x * 100 / total)) : 0; }
@@ -127,7 +126,7 @@
     /* Only said when what you see may be old. */
     var upd = S.status === "err" ? (S.at ? "Saved copy from " + clock(S.at) : "Not connected") : "";
     el.appendChild(h("div", { class: "hm-when" }, [
-      h("p", { class: "hm-app", text: "Realtor OS" }),
+      h("h1", { class: "hm-app", text: "Realtor OS" }),
       h("p", { class: "hm-date", text: TD.dateLabel(edmToday(), { weekday: "short", month: "short", day: "numeric" }) + (upd ? " · " + upd : "") })
     ]));
     var tools = h("div", { class: "hm-tools" });
@@ -137,10 +136,6 @@
     tools.appendChild(h("button", { class: "hm-btn hm-new", type: "button", "data-newlead": "1" }, [ico("plus"), "New lead"]));
     el.appendChild(tools);
   }
-  /* One line, two messages: the greeting first, then today's affirmation, over and over. A tap switches it. */
-  var SAY_HI = 6000, SAY_AFF = 14000, sayAff = false, sayT = 0;
-  function say() { var el = document.getElementById("hmSay") || els.hero.querySelector(".hm-say"); if (el) el.classList.toggle("aff", sayAff); }
-  function sayNext(flip) { clearTimeout(sayT); if (flip) sayAff = !sayAff; say(); sayT = setTimeout(sayNext, sayAff ? SAY_AFF : SAY_HI, true); }
   function meter(value, label, done, total) {
     return h("div", { class: "hm-meter" }, [h("p", {}, [h("b", { class: "tn", text: value }), h("span", { text: label })]), h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + pct(done, total) + "%" })])]);
   }
@@ -150,11 +145,8 @@
     var el = els.hero; el.textContent = "";
     var got = S.done.length, goal = Math.min(FIVE, got + S.dueN), loading = S.status === "load" && !S.contacts && !S.saved;
     var none = S.status === "err" && !S.at;
-    el.appendChild(h("div", { class: "hm-say", id: "hmSay", "aria-live": "off" }, [
-      h("h1", {}, [AFF.greeting(calgaryHour()) + ", ", h("span", { text: AFF.NAME })]),
-      h("p", { class: "hm-affirm", text: AFF.line(edmToday(), S.goals) })
-    ]));
-    say();
+    var a = AFF.line(edmToday(), S.goals);
+    el.appendChild(h("div", { class: "hm-say" }, [h("p", { class: "hm-saylbl", text: "Today’s affirmation" }), h("p", { class: "hm-affirm" }, [a[0], h("span", { text: a[1] }), a[2]])]));
     if (none || loading) return;
     var tasks = M.list.filter(isTask), td = tasks.filter(function (it) { return it.done; }).length;
     var meters = h("div", { class: "hm-meters" });
@@ -500,7 +492,6 @@
   document.addEventListener("click", function (e) {
     var t = e.target; if (!t || !t.closest) return;
     var b;
-    if (t.closest("#hmSay")) { sayNext(true); return; }
     if ((b = t.closest("#hmRefresh"))) { load(); TD.refresh(true); return; }
     if ((b = t.closest("#hmRetry"))) { load(); return; }
     if ((b = t.closest("#hmTheme"))) { setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"); return; }
@@ -549,7 +540,6 @@
     if (!sess) { toLogin(); return; }
     TD.on(schedule); TD.start(); TALL.start({ live: true });
     load();
-    sayNext(false);
     setInterval(function () { if (document.visibilityState === "visible") { if (Date.now() - S.loadedAt > 60000) load(); else schedule(); } }, 60000);
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { if (Date.now() - S.loadedAt > 30000) load(); schedule(); } });
     window.addEventListener("online", load);

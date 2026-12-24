@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.15.1";
+  var APP_VERSION = "2.15.2";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,8 +163,8 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
-    { v: "2.15.1", date: "2026-12-24", title: "A calmer Home header", items: [
-      "One line at the top: it greets you, then fades to today's affirmation. Tap it to switch.",
+    { v: "2.15.2", date: "2026-12-24", title: "A calmer Home header", items: [
+      "The greeting is gone. The top of Home shows today's affirmation with your name in it, in a smaller font.",
       "Fewer words around it. The date is short, and the last update time shows only when you are offline."
     ] },
     { v: "2.15.0", date: "2026-12-24", title: "A greeting and a daily affirmation", items: [

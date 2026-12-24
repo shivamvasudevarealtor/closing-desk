@@ -146,6 +146,21 @@ body[class] .tabs .more-link { display: none; }
 @view-transition { navigation: auto; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
 .tabs { view-transition-name: tabs; }
+::view-transition { pointer-events: none; background: var(--bg); }
+::view-transition-group(tabs) { z-index: 2; border-radius: 999px; -webkit-backdrop-filter: blur(30px) saturate(160%); backdrop-filter: blur(30px) saturate(160%); }
+/* Phone: the page slides like turning to the next screen (slide.js picks the side). */
+@media (max-width: 1023px) {
+  html[data-slide]::view-transition-old(root), html[data-slide]::view-transition-new(root) { mix-blend-mode: normal; animation: .32s cubic-bezier(.32, .72, 0, 1) both; }
+  html[data-slide]::view-transition-old(tabs) { display: none; } html[data-slide]::view-transition-new(tabs), html[data-slide]::view-transition-group(tabs) { animation: none; } /* one crisp bar, no double image */
+  html[data-slide="next"]::view-transition-old(root) { animation-name: slOutL; }
+  html[data-slide="next"]::view-transition-new(root) { animation-name: slInR; }
+  html[data-slide="prev"]::view-transition-old(root) { animation-name: slOutR; }
+  html[data-slide="prev"]::view-transition-new(root) { animation-name: slInL; }
+}
+@keyframes slOutL { to { transform: translateX(-100%); } }
+@keyframes slInR { from { transform: translateX(100%); } }
+@keyframes slOutR { to { transform: translateX(100%); } }
+@keyframes slInL { from { transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
 /* Grey shapes while a list is on its way. */

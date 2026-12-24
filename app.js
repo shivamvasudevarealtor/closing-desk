@@ -1807,7 +1807,10 @@
   });
   $("#addBtn").addEventListener("click", openAdd);
 
-  function setTab(t) { if (TABS.indexOf(t) < 0) t = "today"; S.tab = t; if (location.hash !== "#" + t) location.hash = t; listsShellFor = ""; S.showAllDue = false; window.scrollTo(0, 0); render(); }
+  function setTab(t) {
+    if (TABS.indexOf(t) < 0) t = "today"; var was = S.tab; S.tab = t;
+    window.SLIDE(was, t, function () { if (location.hash !== "#" + S.tab) location.hash = S.tab; listsShellFor = ""; S.showAllDue = false; window.scrollTo(0, 0); render(); });
+  }
   window.addEventListener("hashchange", function () { var t = location.hash.slice(1); if (TABS.indexOf(t) >= 0 && t !== S.tab) { S.tab = t; listsShellFor = ""; render(); } });
 
   /* ---------- sign-in ---------- */

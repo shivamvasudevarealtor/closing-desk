@@ -342,30 +342,45 @@ window.TALL = (function () {
     }
     return d;
   }
-  function drawPillars(root, M, o) {
-    root.textContent = ""; root.classList.toggle("compact", !!o.compact);
-    var P = M.pil; if (!PD || !P) return;
-    var flags = TD.flags(), td = M.td;
-    root.appendChild(h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), "Five pillars", h("span", { class: "tl-cn tn" + (P.done ? "" : " zero"), text: P.done + "/" + P.total })])]));
-    var ul = h("ul", { class: "tl-pl" });
+  /* One row per pillar: the next habit with its own circle, so nothing has to be opened to tick it.
+     A ticked habit stays on screen for a moment before the next one takes its place, so a double tap cannot tick two. */
+  var held = {}, HOLD = 900;
+  function hold(key, what) { clearTimeout((held[key] || {}).timer); held[key] = { what: what, timer: setTimeout(function () { delete held[key]; repaint(); }, HOLD) }; }
+  function heldOn(key) { return held[key] ? held[key].what : null; }
+  function letGo(key) { if (held[key]) { clearTimeout(held[key].timer); delete held[key]; } }
+  function tickBox(attrs, on, off) {
+    var a = { type: "checkbox" }; Object.keys(attrs).forEach(function (k) { a[k] = attrs[k]; });
+    var i = h("input", a); i.checked = !!on; i.disabled = !!off;
+    return h("span", { class: "tl-ck" }, [i, h("span", { class: "tl-box", "aria-hidden": "true", html: SVG.check })]);
+  }
+  function habitRows(M, scope, o) {
+    var flags = TD.flags(), ul = h("ul", { class: "tl-pl" });
     PD.pillars.forEach(function (p) {
-      var g = P.groups.filter(function (x) { return x.id === p.id; })[0] || { habits: [], done: 0, total: 0 }, key = "pil:" + p.id, open = !!openMap[key], wait = p.id === "lic" && !M.licOk;
-      var status = wait ? "Waiting for course approval" : p.id === "lic" ? "Approved" : g.done + " of " + plural(g.total, "habit", "habits") + " today";
-      if (p.id === "com") { var sv = stopOn(flags, td); if (sv) status += " · Stop test: " + STOPS.filter(function (x) { return x[0] === sv; })[0][1]; }
-      var li = h("li", { class: "tl-pi p-" + p.id + (open ? " open" : "") + (wait ? " wait" : ""), "data-key": key });
-      li.appendChild(h("button", { type: "button", class: "tl-pb", "data-tl-pil": p.id, "aria-expanded": open ? "true" : "false", "aria-controls": "tlp-" + p.id }, [
-        h("span", { class: "tl-pn", "aria-hidden": "true", text: String(p.n) }),
-        h("span", { class: "tl-pt" }, [h("span", { class: "tl-pname", text: p.name }), h("span", { class: "tl-pst", text: status })]),
-        wait ? h("span", { class: "tl-pw", text: "On hold" }) : ring(g),
-        h("span", { class: "tl-chev", html: SVG.go, "aria-hidden": "true" })
+      var g = M.pil.groups.filter(function (x) { return x.id === p.id; })[0]; if (!g || !g.total) return;
+      var key = "pil:" + p.id, open = !!openMap[key], wait = p.id === "lic" && !M.licOk, was = heldOn("h:" + p.id);
+      var kept = was && g.habits.filter(function (x) { return x.id === was && x.done; })[0], nx = kept || g.habits.filter(function (x) { return !x.done; })[0], all = !nx, xid = "tlp-" + scope + "-" + p.id;
+      var sv = p.id === "com" ? stopOn(flags, M.td) : null, note = (wait ? "On hold" : g.done + " of " + g.total) + (sv ? " · Stop test: " + STOPS.filter(function (x) { return x[0] === sv; })[0][1] : "");
+      var li = h("li", { class: "tl-pi p-" + p.id + (open ? " open" : "") + (all ? " all" : "") + (kept ? " just" : ""), "data-key": key });
+      li.appendChild(h("div", { class: "tl-pr1" }, [
+        all ? h("span", { class: "tl-ck", "aria-hidden": "true" }, [h("span", { class: "tl-box on", html: SVG.check })])
+          : tickBox({ id: "sk-nx-" + scope + "-" + p.id, "data-sk": "pl", "data-nx": p.id, "data-id": nx.id, "data-title": nx.title, "aria-label": p.name + ": " + nx.title }, !!kept, !!kept),
+        h("button", { type: "button", class: "tl-pb1", "data-tl-pil": p.id, "aria-expanded": open ? "true" : "false", "aria-controls": open ? xid : null, "aria-label": p.name + ", " + note + (open ? ". Hide all" : ". Show all") }, [
+          h("span", { class: "tl-pt" }, [h("span", { class: "tl-pst" }, [h("b", { text: p.name }), h("span", { class: "tn", text: note })]), h("span", { class: "tl-pname", text: all ? "All done today" : nx.title })]),
+          h("span", { class: "tl-chev", html: SVG.go, "aria-hidden": "true" })])
       ]));
       if (open) {
-        var hu = h("ul", { class: "tl-subs" }); g.habits.forEach(function (x) { hu.appendChild(subRow(x, null, "p")); });
-        li.appendChild(h("div", { class: "tl-px", id: "tlp-" + p.id }, [hu, h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn ghost", href: "tasks.html#pillars" }, ["Tasks, ideas and more", ic("go")])])]));
+        var hu = h("ul", { class: "tl-subs" }); g.habits.forEach(function (x) { hu.appendChild(subRow(x, null, scope)); });
+        li.appendChild(h("div", { class: "tl-px", id: xid }, [hu, o && o.more ? h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn ghost", href: "tasks.html#pillars" }, ["Tasks, ideas and more", ic("go")])]) : null]));
       }
       ul.appendChild(li);
     });
-    root.appendChild(ul);
+    return ul;
+  }
+  function drawPillars(root, M, o) {
+    root.textContent = ""; root.classList.toggle("compact", !!o.compact);
+    var P = M.pil; if (!PD || !P) return;
+    root.appendChild(h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), "Five pillars", h("span", { class: "tl-cn tn" + (P.done ? "" : " zero"), text: P.done + "/" + P.total })])]));
+    root.appendChild(habitRows(M, "p", { more: true }));
   }
 
   /* ---------- drawing and repainting ---------- */
@@ -381,7 +396,7 @@ window.TALL = (function () {
     if (fid && TEXT_RE.test(fid)) { try { ss = a.selectionStart; se = a.selectionEnd; } catch (e) {} }
     var M = model(m.ctxFn ? m.ctxFn() : {});
     /* Nothing changed since the last paint (a save finishing, a clock tick): leave the page alone, so a tap that is in flight is not lost. */
-    var sig; try { sig = JSON.stringify([M, TD.flags(), openMap, extraSig.map(function (f) { return f(); }), showAll, F, undo && undo.id, wcBudget], function (k, v) { return k === "status" ? undefined : v; }); } catch (e) { sig = null; } /* the save status is not drawn here */
+    var sig; try { sig = JSON.stringify([M, TD.flags(), openMap, extraSig.map(function (f) { return f(); }), Object.keys(held), showAll, F, undo && undo.id, wcBudget], function (k, v) { return k === "status" ? undefined : v; }); } catch (e) { sig = null; } /* the save status is not drawn here */
     if (sig && m.sig === sig && m.el.firstChild) return;
     m.sig = sig;
     if (kinds[m.kind]) kinds[m.kind](m.el, M, m.opts); else if (m.kind === "pillars") drawPillars(m.el, M, m.opts); else drawToday(m.el, M, m.opts);
@@ -422,7 +437,11 @@ window.TALL = (function () {
     var t = e.target; if (!t || !t.matches) return;
     if (t.matches("input[data-sk]")) {
       var kind = t.getAttribute("data-sk"), id = t.getAttribute("data-id");
-      if (kind === "pl") TD.flag(id, t.checked, t.getAttribute("data-title"), "pl"); else if (kind === "ms") TD.toggleSub(t.getAttribute("data-tid"), id, t.checked);
+      if (t.hasAttribute("data-nx")) {
+        var hk = "h:" + t.getAttribute("data-nx"), ht = t.getAttribute("data-title"); if (held[hk]) return;
+        hold(hk, id); TD.flag(id, true, ht, "pl");
+        if (window.FLOW) window.FLOW.toast("Habit done. Nice work.", function () { letGo(hk); TD.flag(id, false, ht, "pl"); repaint(); });
+      } else if (kind === "pl") TD.flag(id, t.checked, t.getAttribute("data-title"), "pl"); else if (kind === "ms") TD.toggleSub(t.getAttribute("data-tid"), id, t.checked);
       repaint(); return;
     }
     if (t.id === "tlDate") { var td = TD.todayStr(); F.date = t.value && t.value > td ? t.value : ""; repaint(); return; }
@@ -461,6 +480,6 @@ window.TALL = (function () {
   }
 
   return { model: model, draw: draw, repaint: repaint, start: start, grabFocus: grabFocus, _form: F,
-    kinds: kinds, addSig: function (f) { extraSig.push(f); }, row: row, subRow: subRow, pillarPanel: pillarPanel, ring: ring, pillar: pillar, pilTag: pilTag, guess: guess, pilOf: pilOf, claudePil: claudePil, stopOn: stopOn, daysBack: daysBack, dlabel: dlabel,
+    habitRows: habitRows, hold: hold, heldOn: heldOn, letGo: letGo, tickBox: tickBox, kinds: kinds, addSig: function (f) { extraSig.push(f); }, row: row, subRow: subRow, pillarPanel: pillarPanel, ring: ring, pillar: pillar, pilTag: pilTag, guess: guess, pilOf: pilOf, claudePil: claudePil, stopOn: stopOn, daysBack: daysBack, dlabel: dlabel,
     isOpen: function (k) { return !!openMap[k]; }, open: function (k, on) { if (on) openMap[k] = 1; else delete openMap[k]; saveOpen(); repaint(); } };
 })();

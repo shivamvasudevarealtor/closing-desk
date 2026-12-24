@@ -89,12 +89,9 @@ window.FLOW = (function () {
     root.appendChild(h("div", { class: "fl-grid" }, [main, side]));
   }
   function fold(key, label, n) { return btn("fl-foldb", { "data-fl-fold": key, "aria-expanded": S[key] ? "true" : "false" }, [h("span", { text: label }), h("span", { class: "fl-n tn", text: String(n) }), ic("go")]); }
-  /* Habits by pillar: tap one to tick its small habits right here. */
+  /* Habits by pillar: the next one in each is ready to tick. */
   function habitCard(M) {
-    var sel = S.hab, g = M.pil.groups.filter(function (x) { return x.id === sel; })[0];
-    return card("", [head("Small habits", M.pil.done + "/" + M.pil.total, h("a", { class: "fl-link", href: "#pillars", text: "Five pillars" })),
-      h("div", { class: "fl-habs" }, M.pil.groups.map(function (x) { var p = TL.pillar(x.id); return btn("fl-hab p-" + x.id + (sel === x.id ? " on" : "") + (x.done === x.total ? " full" : ""), { "data-fl-hab": x.id, "aria-expanded": sel === x.id ? "true" : "false", "aria-label": p.name + ", " + x.done + " of " + x.total }, [TL.ring(x), h("span", { text: p.short })]); })),
-      g ? list(g.habits, function (x) { return TL.subRow(x, null, "f"); }, "fl-hl") : null]);
+    return card("fl-habits", [head("Small habits", M.pil.done + "/" + M.pil.total, h("a", { class: "fl-link", href: "#pillars", text: "Five pillars" })), TL.habitRows(M, "f")]);
   }
   function weekCard(td) {
     var ul = h("ul", { class: "fl-week" });
@@ -161,6 +158,17 @@ window.FLOW = (function () {
   function grow(t) { if (!t) return; t.style.height = "auto"; if (t.scrollHeight) t.style.height = Math.min(180, t.scrollHeight + 2) + "px"; }
 
   /* ---------- Pillars ---------- */
+  /* The next task in a pillar: the circle finishes it, the words open it. */
+  var nextUps = {};
+  function nextRow(p, x, on) {
+    nextUps[p.id] = x; var words = [h("span", { class: "fl-nt", text: x.title }), h("small", { text: "Next · " + x.small })];
+    return h("div", { class: "fl-nx tick" + (on ? " just" : "") }, [TL.tickBox({ id: "tk-nx-" + p.id, "data-fl-nx": p.id, "aria-label": x.title }, on, on), x.k === "me" && !on ? btn("fl-nb", { "data-fl-edit": x.id, "aria-label": x.title + ". Change or move" }, words) : h("div", { class: "fl-nb" }, words)]);
+  }
+  function finishNext(pid) {
+    var x = nextUps[pid], key = "n:" + pid; if (!x || TL.heldOn(key)) return;
+    function set(v) { if (x.k === "me") TD.toggle(x.id, v); else api.tick(+x.id, v); TL.repaint(); }
+    TL.hold(key, x); set(true); toast("Done. Nice work.", function () { TL.letGo(key); set(false); });
+  }
   function drawPillars(root, M) {
     root.textContent = "";
     if (!PD || !M.pil) return;
@@ -169,9 +177,9 @@ window.FLOW = (function () {
     if (mp && S.goals) root.appendChild(h("a", { class: "tl-card fl-card fl-goal", href: "map.html" }, [h("b", { text: mp.YEAR + " goal" }), h("span", {}, [h("b", { class: "tn", text: S.goals.l + " of " + S.goals.lg }), " listings"]), h("span", {}, [h("b", { class: "tn", text: S.goals.b + " of " + S.goals.bg }), " buyers"]), ic("go")]));
     root.appendChild(h("div", { class: "fl-pils" }, PD.pillars.map(function (p) {
       var g = M.pil.groups.filter(function (x) { return x.id === p.id; })[0], key = "pil:" + p.id, on = TL.isOpen(key), wait = p.id === "lic" && !M.licOk;
-      var tasks = own.filter(function (t) { return !t.done && TL.pilOf(t) === p.id; }).sort(function (a, b) { return (a.date + (a.time || "99")) < (b.date + (b.time || "99")) ? -1 : 1; }), wants = id.filter(function (i) { return i.state === "open" && i.pil === p.id; }), nx = tasks[0], cl = M.list.filter(function (x) { return x.src === "cl" && !x.done && x.pil === p.id; });
+      var tasks = own.filter(function (t) { return !t.done && TL.pilOf(t) === p.id; }).sort(function (a, b) { return (a.date + (a.time || "99")) < (b.date + (b.time || "99")) ? -1 : 1; }), wants = id.filter(function (i) { return i.state === "open" && i.pil === p.id; }), nx = tasks[0], kept = TL.heldOn("n:" + p.id), cl = M.list.filter(function (x) { return x.src === "cl" && !x.done && x.pil === p.id; });
       var c = card("fl-pil p-" + p.id + (on ? " open" : ""), [btn("fl-ph", { "data-tl-pil": p.id, "aria-expanded": on ? "true" : "false" }, [h("span", { class: "fl-no tn", "aria-hidden": "true", text: String(p.n) }), h("span", { class: "fl-pt" }, [h("b", { text: p.name }), h("span", { text: wait ? "Waiting for course approval" : many(tasks.length + cl.length, "task") + " · " + many(wants.length, "idea") })]), TL.ring(g), h("span", { class: "tl-chev", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="' + P.go + '"/></svg>' })]),
-        nx ? btn("fl-nx", { "data-fl-edit": nx.id }, [h("b", { text: "Next" }), h("span", { text: nx.title }), h("small", { text: whenText({ date: nx.date < td ? td : nx.date, time: nx.time, where: nx.where }) })]) : cl.length ? h("div", { class: "fl-nx" }, [h("b", { text: "Next" }), h("span", { text: cl[0].title }), h("small", { text: "Today · from Claude" })]) :
+        kept || nx || cl.length ? nextRow(p, kept || (nx ? { k: "me", id: nx.id, title: nx.title, small: whenText({ date: nx.date < td ? td : nx.date, time: nx.time, where: nx.where }) } : { k: "cl", id: String(cl[0].i), title: cl[0].title, small: "Today · from Claude" }), !!kept) :
           btn("fl-nx none", { "data-fl-new": "", "data-pil": p.id }, [h("b", { text: "Next" }), h("span", { text: "No next step yet. Give it one." }), ic("plus")])]);
       if (on) {
         var x = h("div", { class: "fl-px" });
@@ -262,7 +270,7 @@ window.FLOW = (function () {
       else { var v = b.getAttribute("data-v"); B[a] = a === "where" && B[a] === v ? "" : v; if (a === "pil") B.set = true; paint(); }
       return;
     }
-    if (!(b = t.closest("[data-fl-new],[data-fl-edit],[data-fl-done],[data-fl-start],[data-fl-cdone],[data-fl-push],[data-fl-fold],[data-fl-hab],[data-fl-day],[data-fl-mon],[data-fl-idea],[data-fl-plan],[data-fl-kind],[data-fl-ask],[data-fl-capplan]"))) return;
+    if (!(b = t.closest("[data-fl-new],[data-fl-edit],[data-fl-done],[data-fl-start],[data-fl-cdone],[data-fl-push],[data-fl-fold],[data-fl-day],[data-fl-mon],[data-fl-idea],[data-fl-plan],[data-fl-kind],[data-fl-ask],[data-fl-capplan]"))) return;
     var g = function (k) { return b.getAttribute("data-fl-" + k); };
     if (b.hasAttribute("data-fl-new")) open({ date: g("new") || "", pil: b.getAttribute("data-pil") || "" });
     else if (g("edit")) open({ id: g("edit") });
@@ -271,7 +279,6 @@ window.FLOW = (function () {
     else if (g("cdone")) { var n = +g("cdone"); api.tick(n, true); toast("Done. Nice work.", function () { api.tick(n, false); }); }
     else if (g("push")) { if (api.push) { var pn = +g("push"); api.push(pn); toast("Moved to another day.", function () { api.tick(pn, false); }); } }
     else if (g("fold")) { S[g("fold")] = !S[g("fold")]; TL.repaint(); }
-    else if (g("hab")) { S.hab = S.hab === g("hab") ? "" : g("hab"); TL.repaint(); }
     else if (g("day")) { S.day = g("day"); S.month = ""; if (location.hash !== "#calendar") location.hash = "#calendar"; else { TL.repaint(); if (b.closest(".fl-month") && window.innerWidth < 1024) setTimeout(function () { var s = document.querySelector(".fl-grid.mon .fl-side"); if (s && s.getBoundingClientRect().top > window.innerHeight - 220) s.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); } }
     else if (g("mon")) { var m = S.month || (S.day || TD.todayStr()).slice(0, 7), y = +m.slice(0, 4), k = +m.slice(5) - 1 + +g("mon"); S.month = new Date(Date.UTC(y, k, 1, 12)).toISOString().slice(0, 7); TL.repaint(); }
     else if (g("idea")) { S.idea = S.idea === g("idea") ? null : g("idea"); TL.repaint(); }
@@ -286,6 +293,7 @@ window.FLOW = (function () {
   document.addEventListener("change", function (e) {
     var t = e.target; if (!t || !t.matches) return;
     if (B && t.id === "flD") { if (t.value) { B.date = t.value < TD.todayStr() ? TD.todayStr() : t.value; paint(); } } else if (B && t.id === "flM") { B.time = t.value || ""; paint(); }
+    else if (t.matches("[data-fl-nx]")) finishNext(t.getAttribute("data-fl-nx"));
     else if (t.matches("[data-fl-claude]") && api.tick) api.tick(+t.getAttribute("data-fl-claude"), t.checked);
   });
   document.addEventListener("submit", function (e) {

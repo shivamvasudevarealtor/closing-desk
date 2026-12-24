@@ -51,10 +51,7 @@ body[class] .fl-next h2, body[class] .fl-empty h2 { margin: 0; font: 400 21px/1.
 .fl-card.fl-fold { padding-block: 6px; }
 
 /* habits */
-.fl-habs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 6px -6px 0; }
-.fl-hab { border: 0; background: none; padding: 8px 0; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
-.fl-hab > span:last-child { font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fl-hab.on { background: var(--tile); } .fl-hab.on > span:last-child { color: var(--ink); }
-body[class] .fl .tl-ring { width: 32px; height: 32px; flex: none; } body[class] .fl .tl-ring svg { width: 100%; height: 100%; } body[class] .fl :is(.fl-hab, .fl-pil) .tl-ring .rp { stroke: var(--pc); }
+body[class] .fl .tl-ring { width: 32px; height: 32px; flex: none; } body[class] .fl .tl-ring svg { width: 100%; height: 100%; } body[class] .fl .fl-pil .tl-ring .rp { stroke: var(--pc); }
 .fl-hl { margin-top: 8px !important; display: flex; flex-direction: column; } .fl-hl .tl-s { min-height: 44px; align-items: center; }
 
 /* next 7 days */
@@ -121,3 +118,15 @@ body.fl-lock { overflow: hidden; }
   .fl-toast { bottom: 32px; } .wrap.fl > .sync { bottom: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .fl *, .fl-wrap * { transition: none !important; } }
+
+/* One tap to finish: the next habit in each pillar (Home and Today), and the next task on each pillar card. */
+.tl-pr1 { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; }
+body[class] .tl-pi .tl-box, body[class] .fl-nx .tl-box { width: 25px; height: 25px; border-radius: 50%; border: 1.5px solid var(--pc); color: var(--bg); }
+body[class] :is(.tl-pi, .fl-nx) .tl-ck input:checked + .tl-box, body[class] .tl-pi .tl-box.on { background: var(--pc); border-color: var(--pc); } .tl-pi .tl-box.on svg { display: block; }
+body[class] .tl-pb1 { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; width: 100%; min-height: 58px; padding: 7px 0; border: 0; background: none; text-align: left; cursor: pointer; }
+body[class] .tl-pi .tl-pst { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; line-height: 1.35; color: var(--muted); } .tl-pi .tl-pst b { font-weight: 600; color: var(--pc); }
+body[class] .tl-pi .tl-pname { font-size: 15px; font-weight: 500; line-height: 1.3; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+body[class] .tl-pi.all .tl-pname { color: var(--muted); } body[class] .tl-pi.just .tl-pname, .fl-nx.just .fl-nt { text-decoration: line-through; color: var(--muted); }
+.fl-habits .tl-pl { margin: 0 -8px; } .fl-habits .tl-pl > li { border: 0; } .fl-habits .tl-px { padding: 0 8px 10px; }
+.fl-nx.tick { grid-template-columns: 48px minmax(0, 1fr); gap: 0; padding: 2px 12px 2px 0; } .fl-nx.tick .tl-ck { width: 48px; }
+body[class] .fl-nb { display: flex; flex-direction: column; gap: 1px; min-width: 0; width: 100%; min-height: 50px; justify-content: center; padding: 6px 0; border: 0; background: none; text-align: left; } .fl-nt { font-size: 14.5px; overflow-wrap: anywhere; } .fl-nx.tick small { grid-column: auto; }

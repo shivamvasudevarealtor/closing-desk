@@ -486,7 +486,7 @@
     renderBulk();
     if (window.CDTellUI) window.CDTellUI.render();
     if (!S.user) return;
-    if (!S.loaded) { $("#view").innerHTML = '<div class="empty"><h2>Opening your contacts</h2><p>Connecting to the database.</p></div>'; return; }
+    if (!S.loaded) { $("#view").innerHTML = '<div class="sk" role="status" aria-label="Opening your contacts">' + new Array(7).join("<div><i></i><i></i></div>") + "</div>"; return; }
     if (S.tab === "lists") { renderLists(); }
     else if (S.contacts.size === 0 && S.offline) $("#view").innerHTML = '<div class="card empty"><h2>Can\'t load your contacts</h2><p>Check your connection, then tap Try again above.</p></div>';
     else if (S.contacts.size === 0) renderEmpty();
@@ -1433,15 +1433,39 @@
     saveFile("closing-desk-backup-" + today() + ".json", JSON.stringify(data), "application/json").then(function (ok) { if (ok) toast("Backup saved: " + rows.length + " contacts"); });
   }
 
+  /* The nightly copies the database makes by itself. A chosen night is saved as a normal backup file, for Restore below. */
+  function autoBackup() {
+    if (!S.bk && Store.listBackups) {
+      S.bk = { rows: null };
+      Store.listBackups().then(function (r) { S.bk = { rows: r }; }, function () { S.bk = { rows: [], err: true }; }).then(function () { var el = $("#autoBk"); if (el) el.innerHTML = autoBackup(); });
+    }
+    var b = S.bk || {}; if (!b.rows) return '<p class="note" style="margin:0">Checking the automatic backup...</p>';
+    if (!b.rows.length) return '<p class="note" style="margin:0">' + (b.err ? "Can't check the automatic backup right now." : "The first automatic backup runs tonight.") + "</p>";
+    var l = b.rows[0], old = diff(l.day, today());
+    return (old > 2 ? '<div class="warn">The automatic backup has not run since ' + esc(fdate(l.day)) + ". Download one now.</div>" : '<p style="margin:0"><b>Backed up every night.</b> <span class="muted">Last: ' + esc(fdate(l.day)) + ", " + l.contacts + " contacts</span></p>") +
+      '<div class="row" style="margin-top:10px"><select class="field" id="bkDay" aria-label="Choose a night" style="flex:1">' + b.rows.map(function (x) { return '<option value="' + esc(x.day) + '">' + esc(fdate(x.day)) + ", " + x.contacts + " contacts</option>"; }).join("") + '</select><button class="btn small" type="button" data-act="bkget">Download</button></div>';
+  }
+  function downloadNight() {
+    var d = $("#bkDay") && $("#bkDay").value; if (!d) return;
+    Store.getBackup(d).then(function (j) {
+      if (!j) throw new Error("That copy is no longer there");
+      return saveFile("closing-desk-backup-" + d + ".json", JSON.stringify({ format: j.format, version: j.version, exported: j.exported, settings: j.settings, contacts: j.contacts }), "application/json").then(function (ok) { if (ok) toast("Backup saved: " + j.contacts.length + " contacts"); });
+    }).catch(function (e) { toast("Could not get that copy: " + ((e && e.message) || "unknown error")); });
+  }
+  function copyReport() {
+    var t = window.HEALTH.report(APP_VERSION);
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Copied. Paste it to Claude"); }, function () { saveFile("realtor-os-report.txt", t, "text/plain"); });
+  }
+
   /* ---------- More ---------- */
   function renderMore() {
     var st = S.settings, deals = (st.deals || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
     var h = scorecardCard() + '<div class="card stack"><h2>Goals</h2><div class="two"><label>Listings<input class="field num" id="gList" type="number" min="0" value="' + st.listingsGoal + '"></label><label>Buyers<input class="field num" id="gBuy" type="number" min="0" value="' + st.buyersGoal + '"></label></div><div class="two"><label>Goal year<input class="field num" id="gYear" type="number" min="2026" value="' + st.goalYear + '"></label><label>Daily list size<input class="field num" id="gCap" type="number" min="1" max="100" value="' + st.dailyCap + '"></label></div><p class="note" style="margin:0">Deals count toward a goal when you mark a contact closed with a date in the goal year.</p></div>';
     h += '<div class="card stack" style="margin-top:12px"><h2>Follow-up rhythm</h2><table class="rh"><tr><th>Temperature</th><th>Next follow-up</th></tr>' + TEMPS.map(function (t) { return "<tr><td>" + pill(t) + "</td><td>" + RHYTHM_LABEL[t] + "</td></tr>"; }).join("") + '<tr><td>Closed</td><td>after 2 weeks</td></tr><tr><td>Past client</td><td>every 3 months</td></tr></table><p class="note" style="margin:0">Logging a touch sets the next date from this rhythm. No answer retries in 3 days.</p></div>';
     h += '<div class="card stack" style="margin-top:12px"><h2>Closed deals</h2>' + (deals.length ? deals.map(function (d) { return '<div class="row" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="muted">' + (d.type === "listing" ? "listing" : "buyer") + ", " + esc(fdate(d.date)) + (d.gross ? ", " + esc(cash(d.gross)) + " gross" : "") + '</span></span><button class="btn small danger" type="button" data-act="deldeal" data-id="' + esc(d.id) + '">Remove</button></div>'; }).join("") : '<p class="note" style="margin:0">No deals yet. Open a contact and tap Mark closed.</p>') + "</div>";
-    h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><button class="btn primary" type="button" data-act="backup">Download backup (.json)</button><p class="note" style="margin:0">It has everything, including your private notes, so keep that file somewhere safe.</p><div class="sec-lbl">Restore a backup</div>' + restoreCard() + "</div>";
+    h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><div id="autoBk">' + autoBackup() + '</div><button class="btn" type="button" data-act="backup">Download backup now</button><p class="note" style="margin:0">The file has your private notes, so keep it somewhere safe.</p><div class="sec-lbl">Restore a backup</div>' + restoreCard() + "</div>";
     var unseen = unseenCount();
-    h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new' + (unseen ? " (" + (unseen > 9 ? "9+" : unseen) + ")" : "") + '</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
+    h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new' + (unseen ? " (" + (unseen > 9 ? "9+" : unseen) + ")" : "") + '</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn" type="button" data-act="report">Copy problem report</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
     $("#view").innerHTML = h;
   }
   /* ---------- actions ---------- */
@@ -1652,6 +1676,8 @@
     if (el.dataset.set) { var id = vid(), k = el.dataset.set, v = el.dataset.v; if (k === "stage") { var sc = person(id), sl = colOf(sc); if (v === sl) return; if (askFor(sc, v)) openAsk(id, v, true); else if (sl === "Closed" && v === "Under contract") commitMove(id, v); else setStage(id, v); } else if (k === "temp") { var c = person(id), cap = addDays(today(), RHYTHM[v]), f = { temp: v }; if (!c.next || c.next > cap) f.next = cap; save(id, f); } else if (k === "kind") { setKind(id, v); } else if (k === "btype") { var bb = readBuy(person(id)), ti = bb.types.indexOf(v); if (ti >= 0) bb.types.splice(ti, 1); else bb.types.push(v); save(id, { buy: bb }); } else if (k === "bpre") { var bp = readBuy(person(id)); bp.pre = bp.pre === v ? "" : v; save(id, { buy: bp }); } return; }
     var a = el.dataset.act, id2 = el.dataset.id;
     if (a === "backup") exportBackup();
+    else if (a === "bkget") downloadNight();
+    else if (a === "report") copyReport();
     else if (a === "match") openMatch();
     else if (a === "addfam") {
       var fc = person(S.sheetId), fnm = $("#famName").value.trim(); if (!fc) return;
@@ -1878,7 +1904,6 @@
   /* ---------- boot ---------- */
   function boot() {
     var t0 = location.hash.slice(1); if (TABS.indexOf(t0) >= 0) S.tab = t0;
-    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
     if (!Store || !Store.configured()) { showAuth(null, true); return; }
     Store.onAuth(function (event, session) { setTimeout(function () { handleSession(session); }, 0); });
     Store.getSession().then(handleSession);

@@ -11,7 +11,9 @@
   }
   function client() {
     if (!sb) sb = window.supabase.createClient(cfg.url.replace(/\/$/, ""), cfg.anonKey, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+      global: window.HEALTH ? { fetch: window.HEALTH.fetch } : {},
+      db: { retry: !window.HEALTH } /* health.js does the repeating, so tries do not multiply */
     });
     return sb;
   }
@@ -128,6 +130,14 @@
     });
   }
 
+  /* ---------- nightly copies (supabase/backups.sql) ---------- */
+  function listBackups() {
+    return client().from("backups").select("day,made,contacts").order("day", { ascending: false }).limit(20).then(function (r) { if (r.error) fail(r.error); return r.data || []; });
+  }
+  function getBackup(day) {
+    return client().from("backups").select("data").eq("day", day).maybeSingle().then(function (r) { if (r.error) fail(r.error); return r.data ? r.data.data : null; });
+  }
+
   /* ---------- live sync ---------- */
   function unsubscribe() { if (channel && sb) { try { sb.removeChannel(channel); } catch (e) {} } channel = null; }
   function subscribe(h) {
@@ -192,7 +202,7 @@
   window.CDStore = {
     configured: configured, onAuth: onAuth, getSession: getSession, signIn: signIn, signOut: signOut,
     loadAll: loadAll, fetchOne: fetchOne, patch: patch, patchMany: patchMany, put: put, remove: remove, putSettings: putSettings, bulkPut: bulkPut,
-    subscribe: subscribe, unsubscribe: unsubscribe, listDocs: listDocs, putDoc: putDoc, invoke: invoke,
+    subscribe: subscribe, unsubscribe: unsubscribe, listDocs: listDocs, putDoc: putDoc, invoke: invoke, listBackups: listBackups, getBackup: getBackup,
     getSettings: getSettings, getOsDoc: getOsDoc, putOsDoc: putOsDoc, subscribeOsDoc: subscribeOsDoc
   };
 })();

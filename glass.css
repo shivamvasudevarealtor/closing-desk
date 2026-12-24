@@ -141,3 +141,21 @@ body[class] .tabs .more-link { display: none; }
   body[class] .tabs :is(a, button) { font-size: 10px; }
 }
 @media print { html body[class]::before { display: none; } }
+
+/* Moving between pages: a short fade, with the bottom bar and side menu staying still. */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .18s; }
+.tabs { view-transition-name: tabs; }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+/* Grey shapes while a list is on its way. */
+.sk { display: grid; gap: 10px; }
+.sk > div { height: 74px; padding: 16px 18px; border-radius: 20px; background: var(--glass); border: 1px solid var(--gline); display: grid; gap: 10px; align-content: center; }
+.sk i { display: block; height: 12px; width: 38%; border-radius: 99px; background: currentColor; opacity: .16; animation: skpulse 1.2s ease-in-out infinite alternate; }
+.sk i + i { width: 62%; height: 9px; }
+@keyframes skpulse { to { opacity: .07; } }
+
+/* Shown when an update arrives while you are in the middle of something. */
+.newver { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); z-index: 60; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--accent); color: #14100A; font: 600 14px var(--font, system-ui, sans-serif); white-space: nowrap; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+html[data-theme="light"] .newver { color: #FFFDF8; }
+label.btn { display: grid; place-items: center; }

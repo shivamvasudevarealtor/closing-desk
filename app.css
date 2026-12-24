@@ -126,8 +126,6 @@ h1, h2, h3 { font-family: var(--font-display); margin: 0; letter-spacing: -.01em
 .pc .main { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 9px 10px; }
 .pc .nm { font-weight: 600; display: block; overflow-wrap: anywhere; font-size: 14px; }
 .pc .ln { font-size: 12px; color: var(--muted); display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 3px; }
-.pc .adv { border: 0; border-left: 1px solid var(--line); background: none; width: 40px; color: var(--accent); font-weight: 700; font-size: 16px; border-radius: 0 10px 10px 0; }
-.pc .adv:hover { background: var(--accent-soft); }
 .more { font-size: 13px; color: var(--muted); padding: 4px; }
 .more button { background: none; border: 0; color: var(--accent); font-weight: 600; padding: 0; text-decoration: underline; }
 
@@ -221,11 +219,6 @@ label.btn { color: var(--ink); font-size: 14px; }
 .segb[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .segb .num { font-weight: 500; opacity: .85; margin-left: 4px; }
 .col .hint { font-size: 12px; color: var(--muted); padding: 0 4px 4px; margin-top: -4px; }
-.col.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
-.pc { cursor: grab; }
-.pc.drag { opacity: .45; }
-.pc .adv.back { border-left: 0; border-right: 1px solid var(--line); border-radius: 10px 0 0 10px; color: var(--muted); }
-.pc .adv.back + .main { padding-left: 8px; }
 @media (min-width: 900px) {
   body[data-view="pipeline"] .app { max-width: 1320px; }
   body[data-view="pipeline"] .board { margin-right: 0; padding-right: 0; }
@@ -477,3 +470,23 @@ button, a.lnk, .btn { transition: background-color .15s, border-color .15s, tran
 .fbar { display: flex; gap: 8px; margin-bottom: 10px; }
 .fbar .field { flex: 1; min-width: 0; }
 .fbar .btn { flex: none; }
+
+/* pipeline drag and drop (board.js) */
+.board .pc { cursor: grab; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: border-color .2s, box-shadow .2s; }
+.board .pc .main { cursor: inherit; padding: 12px 14px; }
+@media (hover: hover) { .board .pc:hover { border-color: var(--accent); } }
+.col { transition: border-color .2s, background-color .2s; }
+body[class] .col.over { border-color: var(--accent); }
+body[class] .col .pc.bd-slot { background: var(--accent-soft); border: 1.5px dashed var(--accent); } .pc.bd-slot > * { visibility: hidden; }
+.pc.bd-slot ~ .bd-empty { display: none; }
+.bd-ghost { position: fixed; left: 0; top: 0; z-index: 90; margin: 0; pointer-events: none; will-change: transform; border-radius: 16px; background: #20362d; border: 1px solid var(--accent); box-shadow: 0 18px 40px rgba(0,0,0,.45); }
+.bd-ghost .main { padding: 12px 14px; }
+:root[data-theme="light"] .bd-ghost { background: #fffdf7; box-shadow: 0 16px 34px rgba(70,55,25,.24); }
+body.bd-on, body.bd-on * { cursor: grabbing !important; } body.bd-on .board { scroll-snap-type: none; }
+.bd-bin { position: fixed; z-index: 85; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: min(420px, calc(100vw - 32px)); transform: translateX(-50%); display: grid; place-items: center; min-height: 84px; border-radius: 26px; border: 1.5px dashed var(--accent); background: #14251e; color: var(--accent); font-weight: 600; font-size: 15px; animation: bdin .22s ease-out; }
+:root[data-theme="light"] .bd-bin { background: #fffdf7; } .bd-bin.on { border-style: solid; box-shadow: inset 0 0 0 3px var(--accent); }
+@keyframes bdin { from { opacity: 0; transform: translate(-50%, 16px); } }
+#pipeHow .to { display: none; } @media (hover: none) { #pipeHow .to { display: inline; } #pipeHow .mo { display: none; } }
+.toast button { margin-left: 12px; min-height: 36px; padding: 0 6px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+@media (prefers-reduced-motion: reduce) { .bd-bin { animation: none; } }
+.toast { width: max-content; } .bd-ghost { transition: opacity .15s; } .bd-ghost.fade { opacity: .45; }

@@ -111,7 +111,11 @@
 
   /* ---------- feedback ---------- */
   var toastTimer;
-  function toast(msg) { var h = $("#toastHost"); h.innerHTML = '<div class="toast" role="status">' + esc(msg) + "</div>"; clearTimeout(toastTimer); toastTimer = setTimeout(function () { h.innerHTML = ""; }, 3200); }
+  function toast(msg, undo) {
+    var h = $("#toastHost"); h.innerHTML = '<div class="toast" role="status">' + esc(msg) + (undo ? '<button type="button">Undo</button>' : "") + "</div>"; clearTimeout(toastTimer);
+    if (undo) h.querySelector("button").addEventListener("click", function () { h.innerHTML = ""; undo(); });
+    toastTimer = setTimeout(function () { h.innerHTML = ""; }, undo ? 6000 : 3200);
+  }
 
   /* ---------- storage ---------- */
   var queue = {};
@@ -787,13 +791,10 @@
 
   /* ---------- Pipeline ---------- */
   function pipeCard(c) {
-    var p = pipeOf(c), st = PIPES[p].stages, col = colOf(c), i = st.indexOf(col);
-    var prev = i > 0 ? st[i - 1] : "", next = i < st.length - 1 ? st[i + 1] : "Past client";
+    var p = pipeOf(c);
     var b = c.buy || {}, extra = c.kind === "investor" ? "investor" : (p === "buyer" && (b.min || b.max) ? budgetText(b) : (p === "seller" && c.city ? c.city : ""));
     return '<div class="pc" data-id="' + esc(c.id) + '">' +
-      (prev ? '<button class="adv back" type="button" data-act="move" data-id="' + esc(c.id) + '" data-to="' + esc(prev) + '" aria-label="Move ' + esc(nm(c)) + " back to " + esc(prev) + '" title="Back to ' + esc(prev) + '">&larr;</button>' : "") +
-      '<button class="main" type="button" draggable="true" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + "</span></button>" +
-      '<button class="adv" type="button" data-act="move" data-id="' + esc(c.id) + '" data-to="' + esc(next) + '" aria-label="Move ' + esc(nm(c)) + " to " + esc(next) + '" title="' + (next === "Past client" ? "Move to Past client (leaves the board)" : "Move to " + esc(next)) + '">&rarr;</button></div>';
+      '<button class="main" type="button" aria-describedby="pipeHow" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + "</span></button></div>";
   }
   document.addEventListener("toggle", function (e) { if (e.target && e.target.id === "unsBox") S.unsOpen = e.target.open; }, true);
   function unsortedList() {
@@ -810,6 +811,7 @@
       (l.length > shown.length ? '<div class="more"><button type="button" data-act="pipemore" data-stage="__uns">Show more</button> <span class="num">(' + (l.length - shown.length) + " hidden)</span></div>" : "") + "</details>";
   }
   function renderPipeline() {
+    if (window.BOARD && window.BOARD.busy()) return; /* never redraw under a card being dragged; it redraws when you let go */
     var p = S.pipe === "seller" ? "seller" : "buyer", def = PIPES[p], by = {}, counts = { buyer: 0, seller: 0 };
     def.stages.forEach(function (s) { by[s] = []; });
     all().forEach(function (c) { var q = pipeOf(c), col = colOf(c); if (col) { counts[q]++; if (q === p) by[col].push(c); } });
@@ -817,23 +819,26 @@
       return '<button type="button" class="segb" data-act="pipe" data-v="' + k + '" aria-pressed="' + (k === p) + '">' + PIPES[k].label + ' <span class="num">' + counts[k] + "</span></button>";
     }).join("") + '<button class="btn small primary" type="button" data-act="pickopen">Add people</button></div>';
     h += unsortedCard();
-    h += counts[p] ? '<p class="note">Tap a card to open it. Arrows move it one stage; on a computer you can drag it. The last arrow files it under Past client.</p>' : '<p class="note"><strong>No ' + def.noun + ' on this board yet.</strong> Tap Add people and pick them from your contacts. They start in Cold.</p>';
+    h += counts[p] ? '<p class="note" id="pipeHow"><span class="mo">Drag a card to move it.</span><span class="to">Hold a card, then drag it.</span> Tap to open.</p>' : '<p class="note"><strong>No ' + def.noun + ' on this board yet.</strong> Tap Add people and pick them from your contacts. They start in Cold.</p>';
     h += '<div class="board" data-pipe="' + p + '">';
     def.stages.forEach(function (s, i) {
       var lst = by[s].sort(byPriority), lim = S.pipeMore[p + s] || 25, shown = lst.slice(0, lim);
       h += '<section class="col" data-stage="' + esc(s) + '" aria-label="' + esc(s) + '"><h3>' + esc(s) + "<span class=\"num\">" + lst.length + '</span></h3><div class="hint">' + esc(def.hints[i]) + "</div>";
-      h += shown.length ? shown.map(pipeCard).join("") : '<div class="note" style="padding:6px 4px">Empty</div>';
+      h += shown.length ? shown.map(pipeCard).join("") : '<div class="note bd-empty" style="padding:6px 4px">Empty</div>';
       if (lst.length > shown.length) h += '<div class="more"><button type="button" data-act="pipemore" data-stage="' + esc(p + s) + '">Show 25 more</button> <span class="num">(' + (lst.length - shown.length) + " hidden)</span></div>";
       h += "</section>";
     });
+    var old = document.querySelector("#view .board"), same = old && old.dataset.pipe === p && window.BOARD, was = same ? window.BOARD.rects() : null, left = same ? old.scrollLeft : 0, foc = same && document.activeElement && document.activeElement.closest(".board .pc[data-id]"), focId = foc ? foc.dataset.id : "";
     $("#view").innerHTML = h + "</div>";
+    if (same) { var nb = document.querySelector("#view .board"); nb.style.scrollSnapType = "none"; nb.scrollLeft = left; if (focId) { var fx = nb.querySelector('.pc[data-id="' + CSS.escape(focId) + '"] .main'); if (fx) fx.focus({ preventScroll: true }); } window.BOARD.slide(was); requestAnimationFrame(function () { nb.style.scrollSnapType = ""; }); }
   }
   function moveCard(id, stage) {
     var c = S.contacts.get(id), p = c && pipeOf(c); if (!p || !colOf(c)) return;
     if (stage === colOf(c)) return;
     if (stage !== "Past client" && PIPES[p].stages.indexOf(stage) < 0) return;
     if (stage === "Closed") { openClose(id); return; }
-    setStage(id, stage);
+    var before = c.stage; setStage(id, stage);
+    toast(nm(c) + " moved to " + stage + ".", function () { save(id, { stage: before }); });
   }
   function recordDeal(id, type, date) {
     var c = S.contacts.get(id); if (!c) return;
@@ -1286,7 +1291,6 @@
     else if (a === "dealmode") { S.dealMode = true; refreshSheetParts(); }
     else if (a === "deal") { recordDeal(S.sheetId, el.dataset.type, ($("#shDealDate") || {}).value); S.dealMode = false; toast("Marked closed"); refreshSheetParts(); }
     else if (a === "closedeal") { var cdv = ($("#clDate") || {}).value || today(); recordDeal(id2, el.dataset.type, cdv); toast("Marked closed"); closeSheet(); }
-    else if (a === "move") moveCard(id2, el.dataset.to);
     else if (a === "pipe") { S.pipe = el.dataset.v === "seller" ? "seller" : "buyer"; try { localStorage.setItem("cd.pipe", S.pipe); } catch (e) {} render(); }
     else if (a === "pickopen") openPick();
     else if (a === "bell") openNews();
@@ -1322,20 +1326,20 @@
     else if (t.id === "pkQ") { clearTimeout(qTimer); qTimer = setTimeout(renderPickResults, 120); }
     else if (t.id === "mPrice" || t.id === "mArea") { clearTimeout(qTimer); qTimer = setTimeout(renderMatchResults, 150); }
   });
-  document.addEventListener("dragstart", function (e) {
-    var pc = e.target.closest && e.target.closest(".pc[data-id]"); if (!pc) return;
-    e.dataTransfer.setData("text/plain", pc.dataset.id); e.dataTransfer.effectAllowed = "move"; pc.classList.add("drag");
+  /* Pipeline: board.js moves the card on screen, this saves it. */
+  if (window.BOARD) Object.assign(window.BOARD.api, {
+    slot: function (id, stage) { /* where the card will sort to in that column */
+      var c = S.contacts.get(id), p = c && pipeOf(c); if (!c) return 0; var me = Object.assign({}, c, { stage: stage });
+      return all().filter(function (x) { return x.id !== id && pipeOf(x) === p && colOf(x) === stage; }).concat([me]).sort(byPriority).indexOf(me);
+    },
+    move: moveCard, done: scheduleRender
   });
-  document.addEventListener("dragend", function () { var d = document.querySelector(".pc.drag"); if (d) d.classList.remove("drag"); document.querySelectorAll(".col.over").forEach(function (x) { x.classList.remove("over"); }); });
-  document.addEventListener("dragover", function (e) {
-    var col = e.target.closest && e.target.closest(".col[data-stage]"); if (!col) return;
-    e.preventDefault(); e.dataTransfer.dropEffect = "move";
-    document.querySelectorAll(".col.over").forEach(function (x) { if (x !== col) x.classList.remove("over"); }); col.classList.add("over");
-  });
-  document.addEventListener("drop", function (e) {
-    var col = e.target.closest && e.target.closest(".col[data-stage]"); if (!col) return;
-    e.preventDefault(); col.classList.remove("over");
-    var id = e.dataTransfer.getData("text/plain"), to = col.dataset.stage; if (id) setTimeout(function () { moveCard(id, to); }, 0);
+  /* Without a mouse or finger: Shift and an arrow key moves the card you are on. */
+  document.addEventListener("keydown", function (e) {
+    if (!e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !e.target.closest) return;
+    var pc = e.target.closest(".board .pc[data-id]"), c = pc && S.contacts.get(pc.dataset.id); if (!c) return;
+    var st = PIPES[pipeOf(c)].stages.concat(["Past client"]), to = st[st.indexOf(colOf(c)) + (e.key === "ArrowRight" ? 1 : -1)]; if (!to) return;
+    e.preventDefault(); moveCard(c.id, to);
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && S.sheetId) closeSheet();

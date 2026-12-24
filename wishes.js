@@ -154,15 +154,15 @@
   }
   function personCard(c) {
     var p = S.doc.picks[c.id], old = p && p.lang !== "skip" ? p : null, s = st(c.id), last = p ? null : S.doc.style[c.id];
-    /* No choice yet: suggest what was used last time. Bro and Bhai carry over, one-off words are only shown. */
-    var keep = last && /^(bro|bhai)$/i.test(last.extra) ? last.extra : "";
+    /* No choice yet: suggest what was used last time. Bro, Bhai and Bhaji carry over, one-off words are only shown. */
+    var keep = last && /^(bro|bhai|bhaji)$/i.test(last.extra) ? last.extra : "";
     var f = card = { c: c };
     f.name = h("input", { class: "ws-in", maxlength: "60", autocomplete: "off", value: old ? old.name || "" : last ? last.name : W.greet(c), oninput: preview });
     f.extra = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", placeholder: "Add in English", "aria-label": "Words to add, in English", value: old ? old.extra || "" : keep, oninput: fill });
     f.pa = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", oninput: preview }); f.hi = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", oninput: preview });
     f.tr = h("div", { class: "ws-two wide" }, [h("label", { class: "ws-f" }, ["In Punjabi", f.pa]), h("label", { class: "ws-f" }, ["In Hindi", f.hi])]);
     f.trNote = h("p", { class: "ws-fine wide", role: "status" }); f.err = h("p", { class: "ws-note", role: "alert" });
-    f.chips = ["Bro", "Bhai"].map(function (x) { return h("button", { class: "ws-chip", type: "button", text: x, onclick: function () { f.extra.value = W.tidy(f.extra.value) === x ? "" : x; fill(); } }); });
+    f.chips = ["Bro", "Bhai", "Bhaji"].map(function (x) { return h("button", { class: "ws-chip", type: "button", text: x, onclick: function () { f.extra.value = W.tidy(f.extra.value) === x ? "" : x; fill(); } }); });
     f.txt = {}; f.tile = {};
     var langs = h("div", { class: "ws-langs" }, W.LANGS.map(function (l) {
       f.txt[l] = h("span");
@@ -181,7 +181,7 @@
   function parts() { return { name: W.tidy(card.name.value, 60), extra: W.tidy(card.extra.value), pa: W.tidy(card.pa.value), hi: W.tidy(card.hi.value) }; }
   function preview() {
     if (!card) return;
-    var x = parts(), plain = !x.extra || /^(bro|bhai)$/i.test(x.extra);
+    var x = parts(), plain = !x.extra || /^(bro|bhai|bhaji)$/i.test(x.extra);
     W.LANGS.forEach(function (l) { card.txt[l].textContent = W.render(W.message(S.doc, l), x.name, x.extra && (l === "en" ? x.extra : x[l] || "…")); });
     card.chips.forEach(function (b) { b.setAttribute("aria-pressed", String(b.textContent === x.extra)); });
     card.tr.hidden = plain;

@@ -51,7 +51,7 @@ html[data-theme="light"] .ws-av { color: var(--accent); }
 .ws-in { width: 100%; min-height: 48px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--line2); background: var(--inset); color: var(--ink) !important; font-size: 16px !important; font-weight: 400; }
 textarea.ws-in { padding: 14px 16px; min-height: 230px; line-height: 1.5; resize: vertical; }
 .ws-in::placeholder { color: var(--faint); opacity: 1; }
-.ws-chips { display: flex; gap: 8px; } .ws-chips .ws-in { flex: 1; min-width: 0; }
+.ws-chips { display: flex; flex-wrap: wrap; gap: 8px; } .ws-chips .ws-in { flex: 1 1 150px; min-width: 0; }
 .ws-chip { min-height: 48px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--line2); background: var(--inset); font-weight: 600; font-size: 15px; }
 .ws-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .ws-two { display: grid; gap: 14px; }

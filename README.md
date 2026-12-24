@@ -31,7 +31,8 @@ More > **Restore a backup** > choose your `closing-desk-backup-....json`. Goals 
 - Home (v2.9): Today’s five (the next person on top with Call, WhatsApp and Log), then Also today (one task list), then the rest. Log with Talked / Messaged / No answer / Later to set the next date. After five are logged it shows Five done, with a link to everyone still due. Clients has Leads on top, then Due today as a slim list (name, type, status). Tap a row to open the action window.
 - Phone and laptop stay in sync live.
 - If the connection drops, you see your last saved copy. Changes don't save until it's back, and the app tells you.
-- More > **Download backup** after any big session. Keep that file somewhere private. It includes your notes.
+- The database copies everything each night (`supabase/backups.sql`): the last 14 nights, plus one a month for three months. Settings > Backup shows the last one and downloads any night. The copies live in the same database, so also use **Download backup now** sometimes and keep that file somewhere private. It includes your notes.
+- Every release must change `CACHE` in `sw.js`: pages open from the saved copy first.
 
 ## Home and the look (v2.0, Home redesigned in v2.9)
 - **Home** (`home.html`) always opens first, also after signing in. Order on a phone: date and refresh, theme and settings buttons; the app name, the day's affirmation with the name in it (`affirm.js`: 84 lines from the pillars and the goals in Settings), then the reached / tasks / habits meters; the **New Year wishes** button; **Happening now**; **Five pillars**; **Calendar** (events and tasks in one list, two lines a row, with an add box); **People to reach** (up to five, a call button on each row, tap a name for the same box as on Clients); **Waiting** (dots by hot, warm, cold, stale); **2027 goals**; **In motion**; **Around the desk** (Builders, Ready to email, Apple Calendar) and **Progress details** (folded). Tablet shows two columns; a laptop (1180 px and up) shows the people on the left, pillars and calendar in the middle, and the summary cards on the right.
@@ -180,6 +181,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | File | What it is |
 |---|---|
 | `index.html`, `app.css`, `app.js` | The app screens and logic |
+| `health.js` | Time limits and safe retries for database calls, the problem report, and the new version notice (v2.17). Loaded before `supa.js` |
 | `supa.js` | Everything that talks to the database (login, saving, live sync) |
 | `gmail.js` | Google sign-in and sending through the Gmail API (builds the message, nothing else) |
 | `email.js` | The Email tab: who may be emailed, daily cap, warm-up, pacing, pause/stop rules |
@@ -208,6 +210,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | `vendor/supabase.js` | supabase-js 2.117.3 (MIT), saved locally so the app does not depend on a third-party host |
 | `supabase/schema.sql` | Database setup, run once (already includes `email.sql`) |
 | `supabase/os-snapshot.sql` | One read-only SELECT of the Reached numbers, for the Daily 3 page (v1.7) |
+| `supabase/backups.sql` | The nightly backup: table, function and schedule (v2.17) |
 | `supabase/email.sql` | Only the email part of the setup. Run this one if your database was set up before v1.5 |
 
 ## What's inside (v1.7)

@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.16.0";
+  var APP_VERSION = "2.17.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,13 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.17.0", date: "2026-12-24", title: "Faster, safer, backed up every night", items: [
+      "Your data is copied every night. Settings > Backup shows the last copy, and you can download any night.",
+      "Pages open from the saved copy first, so moving around is quicker, with a soft fade between pages.",
+      "A stuck request stops after 15 seconds. Loading and saving contacts tries again by itself if the connection drops.",
+      "The app refreshes itself after an update, or shows a New version ready button if you are busy.",
+      "Settings > Account has Copy problem report, to paste to Claude when something goes wrong."
+    ] },
     { v: "2.16.0", date: "2026-12-24", title: "New Pipeline, simpler Tasks", items: [
       "Pipeline: drag a card to move it. On a phone, hold it first.",
       "Moving a buyer asks what they want, then the contract details, then commission and your costs.",

@@ -89,3 +89,8 @@ html[data-theme="light"] body.pg-map {
   .mp-top, .mp-stats, .mp-cta, .mp-done { grid-column: 1 / -1; }
   .mp-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
+
+.mp-bar { display: flex; align-items: center; justify-content: space-between; }
+.mp-bar .ib { width: 44px; height: 44px; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 999px; background: none; color: inherit; padding: 0; }
+.mp-bar .ib svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.mp-bar .ic-moon, html[data-theme="light"] .mp-bar .ic-sun { display: none; } html[data-theme="light"] .mp-bar .ic-moon { display: block; }

@@ -261,5 +261,5 @@ window.FLOW = (function () {
 
   TL.kinds.fcal = drawCal; TL.kinds.fideas = drawIdeas; TL.kinds.fpil = drawPillars;
   TL.addSig(function () { var c = TD.calState(); return [S, c.state, c.msg, c.at, TD.confirmOff(), api.sig ? api.sig() : 0, S.day ? TD.eventsOn(S.day) : 0, TD._events()]; });
-  return { api: api, open: open, toast: toast, state: S, typing: function () { return !!(B || (document.activeElement && document.activeElement.id === "flCap")); } };
+  return { api: api, open: open, dayItems: dayItems, dayName: dayName, ideas: ideas, toast: toast, state: S, typing: function () { return !!(B || (document.activeElement && document.activeElement.id === "flCap")); } };
 })();

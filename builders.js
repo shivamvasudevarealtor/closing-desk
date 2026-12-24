@@ -30,10 +30,6 @@
   };
 
   /* ---------- frame ---------- */
-  function setTheme(t) {
-    document.documentElement.setAttribute("data-theme", t); try { localStorage.setItem("cd.theme", t); } catch (e) {}
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
-  }
   function renderTop() {
     els.top.textContent = "";
     els.top.appendChild(h("span", { class: "bl-logo logo", "aria-hidden": "true", html: U.IC.logo }));
@@ -43,8 +39,9 @@
     if (sv && S.save === "failed") sv.addEventListener("click", function () { BA.flush(); });
     if (sv) tools.appendChild(sv);
     var rf = h("button", { class: "bl-ib" + (S.status === "loading" || S.status === "refresh" ? " spin" : ""), type: "button", id: "blRefresh", "aria-label": "Refresh", html: U.IC.refresh }); rf.addEventListener("click", function () { BA.load(); });
+    var th = h("button", { class: "bl-ib", type: "button", "data-theme-btn": "", "aria-label": THEME.label(), html: THEME.icon });
     var st = h("a", { class: "bl-ib more-gear", href: "index.html#more", "aria-label": "App settings", html: U.IC.gear });
-    [rf, st].forEach(function (x) { tools.appendChild(x); }); els.top.appendChild(tools);
+    [rf, th, st].forEach(function (x) { tools.appendChild(x); }); els.top.appendChild(tools);
   }
   function renderSeg() {
     els.seg.textContent = ""; var c = S.dir ? U.counts() : { newDeals: 0, replies: 0 };
@@ -392,7 +389,7 @@
 
   /* ================= start ================= */
   function boot() {
-    build(); setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
+    build();
     var t = (location.hash || "").replace("#", ""); U.st.tab = TABS.indexOf(t) >= 0 ? t : "overview";
     renderTop(); renderHello(); renderSeg(); mountTab();
     BA.on(function () { U.refresh(); });

@@ -10,7 +10,7 @@
     if (attrs) Object.keys(attrs).forEach(function (k) {
       var v = attrs[k];
       if (v === false || v == null) return;
-      if (k === "class") el.className = v; else if (k === "text") el.textContent = v; else el.setAttribute(k, v === true ? "" : v);
+      if (k === "class") el.className = v; else if (k === "text") el.textContent = v; else if (k === "html") el.innerHTML = v; else el.setAttribute(k, v === true ? "" : v);
     });
     (kids || []).forEach(function (c) { if (c == null || c === false) return; el.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
     return el;
@@ -41,7 +41,7 @@
     var kids = [];
 
     kids.push(h("header", { class: "mp-top" }, [
-      h("a", { class: "mp-back", href: "tasks.html#pillars", text: "‹ Pillars" }),
+      h("div", { class: "mp-bar" }, [h("a", { class: "mp-back", href: "tasks.html#pillars", text: "‹ Pillars" }), h("button", { class: "ib", type: "button", "data-theme-btn": "", "aria-label": THEME.label(), html: THEME.icon })]),
       h("p", { class: "mp-eye", text: "Real estate MAP · entered by Shivam" }),
       h("h1", {}, [String(P.YEAR) + " plan: ", h("span", { text: k(P.GROSS) + " gross." })]),
       h("p", { class: "mp-lede", text: "Two firm sales every month and a new listing every two months. " + k(P.RESIDENTIAL) + " residential plus " + k(P.COMMERCIAL) + " commercial. First goal was " + k(P.FIRST_GOAL) + "." })

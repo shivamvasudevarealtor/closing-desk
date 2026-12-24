@@ -272,6 +272,7 @@
       h('span',{class:'brand',text:'Realtor OS'}),
       h('span',{class:'sp'}),
       h('button',{class:'ib add',type:'button','data-fl-new':'','aria-label':'Add a task or idea',html:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'}),
+      h('button',{class:'ib',type:'button','data-theme-btn':'','aria-label':window.THEME.label(),html:window.THEME.icon}),
       h('a',{class:'ib more-gear',href:'index.html#more','aria-label':'Settings',html:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>'})
     ]);
     app.parentNode.insertBefore(strip,app);

@@ -1022,8 +1022,7 @@
     h += '<div class="card stack" style="margin-top:12px"><h2>Follow-up rhythm</h2><table class="rh"><tr><th>Temperature</th><th>Next follow-up</th></tr>' + TEMPS.map(function (t) { return "<tr><td>" + pill(t) + "</td><td>" + RHYTHM_LABEL[t] + "</td></tr>"; }).join("") + '<tr><td>Closed</td><td>after 2 weeks</td></tr><tr><td>Past client</td><td>every 3 months</td></tr></table><p class="note" style="margin:0">Logging a touch sets the next date from this rhythm. No answer retries in 3 days.</p></div>';
     h += '<div class="card stack" style="margin-top:12px"><h2>Closed deals</h2>' + (deals.length ? deals.map(function (d) { return '<div class="row" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="muted">' + (d.type === "listing" ? "listing" : "buyer") + ", " + esc(fdate(d.date)) + '</span></span><button class="btn small danger" type="button" data-act="deldeal" data-id="' + esc(d.id) + '">Remove</button></div>'; }).join("") : '<p class="note" style="margin:0">No deals yet. Open a contact and tap Mark closed.</p>') + "</div>";
     h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><button class="btn primary" type="button" data-act="backup">Download backup (.json)</button><p class="note" style="margin:0">It has everything, including your private notes, so keep that file somewhere safe.</p><div class="sec-lbl">Restore a backup</div>' + restoreCard() + "</div>";
-    var light = document.documentElement.getAttribute("data-theme") === "light", unseen = unseenCount();
-    h += '<div class="card stack" style="margin-top:12px"><h2>Look</h2><div class="chips" role="group" aria-label="Look">' + [["dark", "Dark"], ["light", "Light"]].map(function (x) { return '<button class="chip" type="button" data-act="theme" data-v="' + x[0] + '" aria-pressed="' + ((x[0] === "light") === light) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
+    var unseen = unseenCount();
     h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new' + (unseen ? " (" + (unseen > 9 ? "9+" : unseen) + ")" : "") + '</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
     $("#view").innerHTML = h;
   }
@@ -1277,7 +1276,6 @@
     else if (a === "listmore") { S.f.limit += 60; render(); }
     else if (a === "bulkgo") bulkApply();
     else if (a === "filters") { S.showF = !S.showF; renderLists(); }
-    else if (a === "theme") setTheme(el.dataset.v), render();
     else if (a === "export") exportCsv(filtered().filter(function (c) { return S.selected.has(c.id); }), "contacts-" + today() + ".csv");
     else if (a === "deldeal") { saveSettings({ deals: (S.settings.deals || []).filter(function (d) { return d.id !== id2; }) }); }
     else if (a === "closesheet") closeSheet();
@@ -1347,12 +1345,6 @@
     if (e.key === "Enter" && e.target.id === "shLogIn") { e.preventDefault(); $('[data-act="addlog"]').click(); }
   });
   $("#addBtn").addEventListener("click", openAdd);
-  function setTheme(t) {
-    document.documentElement.setAttribute("data-theme", t);
-    try { localStorage.setItem("cd.theme", t); } catch (e) {}
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
-  }
-  setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
 
   function setTab(t) { if (TABS.indexOf(t) < 0) t = "today"; S.tab = t; if (location.hash !== "#" + t) location.hash = t; listsShellFor = ""; S.showAllDue = false; window.scrollTo(0, 0); render(); }
   window.addEventListener("hashchange", function () { var t = location.hash.slice(1); if (TABS.indexOf(t) >= 0 && t !== S.tab) { S.tab = t; listsShellFor = ""; render(); } });

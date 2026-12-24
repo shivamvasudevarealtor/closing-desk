@@ -28,6 +28,11 @@
     go: '<path d="M9 6l6 6-6 6"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
+    users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.2 2.6-5.2 6-5.2s6 2 6 5.2"/><path d="M15.5 5.2a3.2 3.2 0 0 1 0 5.8M17.5 14.2c2.1.7 3.5 2.4 3.5 4.8"/>',
+    columns: '<rect x="4" y="4" width="4.5" height="16" rx="1.5"/><rect x="10" y="4" width="4.5" height="11" rx="1.5"/><rect x="16" y="4" width="4.5" height="7" rx="1.5"/>',
+    bulb: '<path d="M9 17h6M10 20.5h4"/><path d="M8.6 14.2A6 6 0 1 1 15.4 14.2c-.5.5-.7 1.1-.7 1.8H9.3c0-.7-.2-1.3-.7-1.8z"/>',
+    target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/>',
+    building: '<path d="M4 20V5.5A1.5 1.5 0 0 1 5.5 4h7A1.5 1.5 0 0 1 14 5.5V20M14 10h4.5A1.5 1.5 0 0 1 20 11.5V20M3 20h18M7.5 8h3M7.5 12h3M7.5 16h3"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>',
     refresh: '<path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v5h-5"/>',
     sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
@@ -81,7 +86,7 @@
     S.plan = DAY.plan(S.main, edmToday(), duePeople());
     var list = S.main && Array.isArray(S.main.content) ? S.main.content : [];
     var td = edmToday();
-    S.posts = list.filter(function (p) { return p && p.date && p.date >= td; }).sort(function (a, b) { return (a.date + (a.time || "99")) < (b.date + (b.time || "99")) ? -1 : 1; }).slice(0, 3)
+    S.posts = list.filter(function (p) { return p && p.date && p.date > td; }).sort(function (a, b) { return (a.date + (a.time || "99")) < (b.date + (b.time || "99")) ? -1 : 1; }).slice(0, 3)
       .map(function (p) { return { date: p.date, time: p.time || "", kind: p.kind || "", title: p.title || p.kind || "Post" }; });
   }
 
@@ -89,7 +94,7 @@
   function light(c) { return { id: c.id, first: c.first, last: c.last, phone: c.phone, email: c.email, temp: c.temp, stage: c.stage, next: c.next, kind: c.kind, did: c.did }; }
   function saveCache() {
     try {
-      localStorage.setItem(CACHE, JSON.stringify({ td: CRM.today(), at: S.at, rows: S.rows.slice(0, 12).map(light), done: S.done.slice(0, 20).map(light), dueN: S.dueN, temps: S.temps, deals: S.deals, stats: S.stats, goals: S.goals, posts: S.posts, plan: S.plan, planTd: edmToday() }));
+      localStorage.setItem(CACHE, JSON.stringify({ td: CRM.today(), at: S.at, rows: S.rows.slice(0, 12).map(light), done: S.done.slice(0, 20).map(light), dueN: S.dueN, temps: S.temps, deals: S.deals, stats: S.stats, goals: S.goals, posts: S.posts, look: S.look, plan: S.plan, planTd: edmToday() }));
     } catch (e) {}
   }
   function readBldCache() { try { var b = JSON.parse(localStorage.getItem("cd.bld.sum") || "null"); if (b && b.v === 1) S.bld = b; } catch (e) {} }
@@ -99,7 +104,7 @@
       localStorage.removeItem("cd.home1");
       var c = JSON.parse(localStorage.getItem(CACHE) || "null");
       if (!c || c.td !== CRM.today()) return;
-      S.rows = c.rows || []; S.done = c.done || []; S.dueN = c.dueN || 0; S.temps = c.temps; S.deals = c.deals; S.stats = c.stats; S.goals = c.goals; S.posts = c.posts || []; S.at = c.at; S.saved = true;
+      S.rows = c.rows || []; S.done = c.done || []; S.dueN = c.dueN || 0; S.temps = c.temps; S.deals = c.deals; S.stats = c.stats; S.goals = c.goals; S.posts = c.posts || []; S.look = c.look || null; S.at = c.at; S.saved = true;
       if (c.planTd === edmToday()) S.plan = c.plan || [];
     } catch (e) {}
   }
@@ -130,6 +135,7 @@
     ]));
     var tools = h("div", { class: "hm-tools" });
     tools.appendChild(h("button", { class: "hm-ib add", type: "button", "data-fl-new": "", "aria-label": "Add a task or idea", html: svg("plus") }));
+    tools.appendChild(h("button", { class: "hm-ib", type: "button", "data-theme-btn": "", "aria-label": THEME.label(), html: THEME.icon }));
     tools.appendChild(h("a", { class: "hm-ib more-gear", href: "index.html#more", "aria-label": "Settings", html: svg("sliders") }));
     el.appendChild(tools);
   }
@@ -267,23 +273,54 @@
     else a = { n: 0, l: "Nothing to send", hot: false };
     return { ask: a, deals: +b.newDeals || 0, replies: +b.newReplies || 0 };
   }
-  /* Builders only speaks up here when something is waiting. The numbers themselves live on the Builders page. */
-  function renderDesk() {
-    var el = els.desk, v = bldView(), bits = [], go = "overview"; el.textContent = "";
-    if (v) {
-      if (v.replies) { bits.push(v.replies + (v.replies === 1 ? " reply" : " replies")); go = "replies"; }
-      if (v.deals) { bits.push(v.deals + (v.deals === 1 ? " new deal" : " new deals")); if (go === "overview") go = "deals"; }
-      if (v.ask.hot) { bits.push(v.ask.l.toLowerCase()); go = "overview"; }
-    }
-    el.hidden = !bits.length; if (!bits.length) return;
-    el.appendChild(h("a", { class: "hm-more", href: "builders.html#" + go }, [h("span", { text: "Builders: " + bits.join(", ") }), ico("arrow")]));
+  /* ---------- everything at a glance: one tile for each other page, each opens that page ---------- */
+  function look() {
+    var td = CRM.today(), etd = edmToday(), d = S.main || {}, all = S.contacts || [], L = { pipe: 0, under: S.deals ? S.deals.under : 0, late: 0, mail: 0, ideas: 0, planned: 0 }, seen = {};
+    all.forEach(function (c) {
+      if (c.stage === "Dead") return;
+      var col = CRM.colOf(c); if (col && col !== "Closed") L.pipe++;
+      var e = String(c.email || "").trim().toLowerCase(); if (Stats.mailable(c, td) && !seen[e]) { seen[e] = 1; L.mail++; }
+    });
+    L.late = S.rows.filter(function (c) { return c.next && c.next < td; }).length;
+    var linked = {}; TD.own().forEach(function (t) { if (t.idea) linked[t.idea] = 1; });
+    (Array.isArray(d.later) ? d.later : []).map(function (x) { return { id: x.id, done: x.done }; }).concat((Array.isArray(d.ideas) ? d.ideas : []).map(function (x) { return { id: x.id, done: x.rec && x.edit && x.post }; }))
+      .forEach(function (x) { if (x.done) return; if (linked[x.id]) L.planned++; else L.ideas++; });
+    L.next = [];
+    for (var i = 1; i <= 7; i++) { var day = CRM.addDays(etd, i); FLOW.dayItems(day).concat(S.posts.filter(function (p) { return p.date === day; }).map(function (p) { return { k: "post", title: p.title, time: p.time, label: [p.time ? TD.fmt12(p.time) : "", (p.kind || "Post") + " to post"].filter(Boolean).join(" · ") }; }))
+      .filter(function (x) { return !x.done; }).sort(function (a, b) { return (a.time || "99") < (b.time || "99") ? -1 : 1; }).forEach(function (x) { L.next.push({ d: day, k: x.k, id: x.id || "", title: x.title, label: x.label || "" }); }); }
+    L.next = L.next.slice(0, 4);
+    return L;
+  }
+  function tile(name, icon, value, sub, href, hot, bar) {
+    return h("a", { class: "hm-tile", href: href, "aria-label": name + ": " + value + " " + sub }, [h("span", { class: "hm-tn" }, [ico(icon), name]), h("b", { class: "tn", text: value }), h("span", { class: "hm-ts" + (hot ? " hot" : ""), text: sub }),
+      bar == null ? null : h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + bar + "%" })])]);
+  }
+  function renderGlance() {
+    if (S.live) { var fresh = look(), was = JSON.stringify(S.look); S.look = fresh; if (was !== JSON.stringify(fresh)) saveCache(); }
+    var el = els.glance, L = S.look, g = S.goals, v = bldView(), sig = JSON.stringify([L, g, v, S.dueN]);
+    el.hidden = !L; els.next.hidden = !L; if (!L || el.getAttribute("data-sig") === sig) return;
+    el.setAttribute("data-sig", sig); el.textContent = "";
+    el.appendChild(tile("Clients", "users", n(S.dueN), L.late ? n(L.late) + " late" : "to reach", "index.html#today", L.late > 0));
+    el.appendChild(tile("Pipeline", "columns", n(L.pipe), L.under ? n(L.under) + " in contract" : "active", "index.html#pipeline"));
+    el.appendChild(tile("Ideas", "bulb", n(L.ideas), "to plan", "tasks.html#ideas"));
+    if (g) el.appendChild(tile(g.year + " goal", "target", (g.l + g.b) + "/" + (g.lg + g.bg), "deals closed", "map.html"));
+    el.appendChild(tile("Email", "mail", n(L.mail), "with consent", "index.html#email"));
+    var t = !v ? ["0", "new replies", "overview", false] : v.replies ? [n(v.replies), v.replies === 1 ? "new reply" : "new replies", "replies", true] : v.deals ? [n(v.deals), v.deals === 1 ? "new deal" : "new deals", "deals", true] : v.ask.hot ? [n(v.ask.n), "to email", "overview", true] : ["0", "new replies", "overview", false];
+    el.appendChild(tile("Builders", "building", t[0], t[1], "builders.html#" + t[2], t[3]));
+    var nx = els.next; nx.textContent = "";
+    nx.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Coming up" })]));
+    if (!L.next.length) { nx.appendChild(h("p", { class: "hm-none", text: "Nothing planned for the next 7 days." })); return; }
+    nx.appendChild(h("ul", {}, L.next.map(function (x) {
+      var kids = [h("span", { class: "hm-nd " + x.k, "aria-hidden": "true" }), h("span", { class: "hm-nt" }, [h("b", { text: x.title }), h("span", { text: [FLOW.dayName(x.d), x.label].filter(Boolean).join(" · ") })])];
+      return h("li", {}, [x.k === "me" ? h("button", { class: "hm-nrow", type: "button", "data-fl-edit": x.id }, kids) : h("a", { class: "hm-nrow", href: "tasks.html#calendar" }, kids)]);
+    })));
   }
 
   function renderAll() {
     raf = 0;
     var M = TALL.model(ctx());
     renderTop(); renderHero(M); renderWarn(); renderQueue(); renderWork(M);
-    TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderDesk();
+    TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderGlance();
     if (S.sheetId) renderSheet();
   }
   function schedule() { if (!raf) raf = requestAnimationFrame(renderAll); }
@@ -397,12 +434,13 @@
     make("workHead", "div", { class: "hm-workhead" });
     make("today", "section", { class: "tl-card", id: "hmToday", "aria-label": "Today" });
     make("pillars", "section", { class: "tl-card", id: "hmPillars", "aria-label": "Five pillars" });
-    make("desk", "div", { class: "hm-desk", hidden: true });
+    make("glance", "nav", { class: "hm-glance", "aria-label": "At a glance", hidden: true });
+    make("next", "section", { class: "hm-next", "aria-label": "Coming up", hidden: true });
 
-    var people = h("div", { class: "hm-people" }, [els.queue, els.desk]);
+    var people = h("div", { class: "hm-side" }, [h("div", { class: "hm-people" }, [els.queue]), els.next]);
     var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today])]);
     els.grid = h("div", { class: "hm-grid" }, [mid, people]);
-    [els.top, els.hero, els.alert, els.wish, els.grid].forEach(function (e) { app.appendChild(e); });
+    [els.top, els.hero, els.alert, els.wish, els.glance, els.grid].forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });
     els.sheetBody = h("div", { class: "hm-sheetbody" });
@@ -455,7 +493,7 @@
   if (!Store || !Store.configured()) { toLogin(); return; }
   Store.getSession().then(function (sess) {
     if (!sess) { toLogin(); return; }
-    TD.on(schedule); TD.start(); TALL.start({ live: true });
+    TD.on(schedule); TD.start(); TALL.start({ live: true }); TD.loadDays(CRM.addDays(edmToday(), 1), 7);
     load();
     setInterval(function () { if (document.visibilityState === "visible") { if (Date.now() - S.loadedAt > 60000) load(); else schedule(); } }, 60000);
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { if (Date.now() - S.loadedAt > 30000) load(); schedule(); } });

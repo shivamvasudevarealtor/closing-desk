@@ -1756,7 +1756,7 @@
   recompute();
   render();
   attachSample();
-  function toLogin(){try{window.location.replace('./');}catch(e){}}
+  function toLogin(){try{window.location.replace('index.html?login');}catch(e){}}
   if(!Store||!Store.configured()){toLogin();}
   else{
     Store.getSession().then(function(sess){

@@ -611,7 +611,7 @@
   /* Task ticks, adding a task and opening rows are handled by tasks-today.js and tasks-all.js for the whole document, so Home does not listen for them. */
 
   /* ---------- start ---------- */
-  function toLogin() { try { window.location.replace("index.html"); } catch (e) {} }
+  function toLogin() { try { window.location.replace("index.html?login"); } catch (e) {} }
   build();
   readCache();
   setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");

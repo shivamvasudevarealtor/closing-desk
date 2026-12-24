@@ -124,7 +124,7 @@
   function load() {
     Store.getSettings().then(function (s) { S.settings = s || {}; S.status = "ok"; render(); }, function () { S.status = "off"; render(); });
   }
-  function toLogin() { try { window.location.replace("./"); } catch (e) {} }
+  function toLogin() { try { window.location.replace("index.html?login"); } catch (e) {} }
 
   render();
   if (!Store || !Store.configured()) { toLogin(); return; }

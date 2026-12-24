@@ -390,7 +390,7 @@
       return checkLink().then(function () { if (S.view === "send") view(); });
     }).catch(function () { S.status = "off"; draw(); });
   }
-  function toLogin() { try { window.location.replace("./"); } catch (e) {} }
+  function toLogin() { try { window.location.replace("index.html?login"); } catch (e) {} }
   document.addEventListener("visibilitychange", function () { if (document.hidden) flush(); });
   window.addEventListener("pagehide", function () { flush(); });
   document.addEventListener("keydown", function (e) {

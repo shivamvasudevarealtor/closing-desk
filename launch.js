@@ -1,13 +1,9 @@
-/* Opens Home first when the app is launched fresh (Home Screen icon or the main link).
-   Every page load inside the app leaves a mark in sessionStorage. The main page (Clients) only jumps to Home
-   when there is no mark yet and no #tab or ?query was asked for, so the Clients switches always go where they are told.
-   If the browser blocks sessionStorage, nothing happens and Clients opens as before. */
+/* Home is the first page of the app. Opening the main address (Home Screen icon, bookmark, link or refresh) always goes to Home.
+   Links to Clients name their tab (index.html#today), and the other pages ask for the sign-in form with index.html?login,
+   so both stay where they were told. The time mark stops a loop if Home sends you straight back here. */
 (function () {
-  try {
-    var KEY = "cd.inapp";
-    var marked = sessionStorage.getItem(KEY) === "1";
-    sessionStorage.setItem(KEY, "1");
-    var main = /\/(index\.html)?$/.test(location.pathname);
-    if (!marked && main && !location.hash && !location.search) location.replace("home.html");
-  } catch (e) {}
+  if (!/\/(index\.html)?$/.test(location.pathname) || location.hash || location.search) return;
+  var last = 0;
+  try { last = Number(sessionStorage.getItem("cd.jump")) || 0; sessionStorage.setItem("cd.jump", String(Date.now())); } catch (e) {}
+  if (Date.now() - last > 4000) location.replace("home.html");
 })();

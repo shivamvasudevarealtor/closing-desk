@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.12.1";
+  var APP_VERSION = "2.12.2";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,10 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.12.2", date: "2026-12-24", title: "Home opens first", items: [
+      "The app always opens on Home, also right after you sign in.",
+      "The unsubscribe link in mass emails works."
+    ] },
     { v: "2.12.1", date: "2026-12-24", title: "Security check", items: [
       "New Year wishes: link each phone or computer to your Mac once with a code shown on the Mac. Without it, nobody can make your Mac send, even with your login.",
       "Signing out now clears saved client details from that device.",
@@ -1380,9 +1384,9 @@
     e.preventDefault();
     var em = $("#lEmail").value.trim(), pw = $("#lPass").value, btn = $("#lBtn"), er = $("#lErr");
     if (!em || !pw) { er.textContent = "Enter your email and password."; return; }
-    btn.disabled = true; btn.textContent = "Signing in..."; er.textContent = "";
+    btn.disabled = true; btn.textContent = "Signing in..."; er.textContent = ""; S.typed = true;
     Store.signIn(em, pw).then(function (session) { handleSession(session); }, function (err) {
-      var b = $("#lBtn"); if (b) { b.disabled = false; b.textContent = "Sign in"; }
+      S.typed = false; var b = $("#lBtn"); if (b) { b.disabled = false; b.textContent = "Sign in"; }
       var e2 = $("#lErr"); if (e2) e2.textContent = (err && err.message) || "Could not sign in.";
     });
   });
@@ -1391,6 +1395,7 @@
       if (S.user || !$("#loginForm")) { stopData(); S.user = null; S.contacts = new Map(); S.loaded = false; S.pend = {}; S.sheetId = null; $("#sheetHost").innerHTML = ""; clearCache(); showAuth(); }
       return;
     }
+    if (S.typed) { location.replace("home.html"); return; }   // signing in opens Home first
     if (S.user && S.user.id === session.user.id) { S.user = session.user; return; }
     S.user = session.user; hideAuth(); startData();
   }

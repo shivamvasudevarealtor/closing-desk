@@ -406,7 +406,7 @@
     setInterval(function () { if (document.visibilityState === "visible" && !BA.pending() && !U.sheet.isOpen() && !U.typing() && Date.now() - S.loadedAt > 90000) BA.load(); }, 60000);
     window.addEventListener("beforeunload", function (e) { if (BA.pending() || (S.sending && S.sending.active)) { e.preventDefault(); e.returnValue = ""; } });
   }
-  function toLogin() { try { window.location.replace("index.html"); } catch (e) {} }
+  function toLogin() { try { window.location.replace("index.html?login"); } catch (e) {} }
   if (!Store || !Store.configured()) { toLogin(); return; }
   Store.getSession().then(function (sess) { if (!sess) { toLogin(); return; } boot(); }, function () {});
   Store.onAuth(function (ev, sess) { if (ev === "SIGNED_OUT" || (!sess && ev !== "INITIAL_SESSION")) setTimeout(toLogin, 0); });

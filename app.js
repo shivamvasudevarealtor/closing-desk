@@ -20,8 +20,8 @@
   var BTIMES = ["Now", "1-3 months", "3-6 months", "6-12 months", "12+ months"];
   var BPRE = ["Not started", "In progress", "Approved"];
   var FAMRELS = ["Spouse", "Partner", "Son", "Daughter", "Parent", "Sibling", "Uncle", "Aunt", "Grandparent", "Friend", "Family", "Other"];
-  var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
-  var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
+  var TABS = ["today", "pipeline", "lists", "email", "more"];
+  var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
   var APP_VERSION = "2.15.3";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
@@ -33,7 +33,7 @@
     pendingRestore: null, restoring: null, restoreError: "",
     tab: "today", sheetId: null, loaded: false, connectNote: false,
     f: { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 },
-    selecting: false, selected: new Set(), showAllDue: false, confirmSpread: false,
+    selecting: false, selected: new Set(), showAllDue: false, showF: false,
     pipeMore: {}, pipe: "buyer"
   };
   try { if (localStorage.getItem("cd.pipe") === "seller") S.pipe = "seller"; } catch (e) {}
@@ -412,11 +412,6 @@
   ];
   function seenVer() { try { return localStorage.getItem("cd.seen") || NEWS_BASELINE; } catch (e) { return NEWS_BASELINE; } }
   function unseenCount() { for (var i = 0; i < RELEASES.length; i++) if (RELEASES[i].v === seenVer()) return i; return 0; }
-  function updateBell() {
-    var n = unseenCount(), dot = $("#bellDot"), b = $("#bellBtn"); if (!dot || !b) return;
-    dot.hidden = !n; dot.textContent = n > 9 ? "9+" : n;
-    b.setAttribute("aria-label", n ? "What's new, " + n + " unread" : "What's new");
-  }
   function openNews() {
     var n = unseenCount();
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="What\'s new"><div class="sheet-top"><h2>What\'s new</h2><button class="btn" type="button" data-act="closesheet">Close</button></div><div class="stack">' +
@@ -427,7 +422,7 @@
     $("#veil").addEventListener("click", function (e) { if (e.target.id === "veil") closeSheet(); });
     S.sheetId = "__news";
     try { localStorage.setItem("cd.seen", RELEASES[0].v); } catch (e) {}
-    updateBell();
+    if (S.tab === "more") renderMore();
   }
 
   /* ---------- render scheduling ---------- */
@@ -436,12 +431,12 @@
 
   function render() {
     document.body.dataset.view = S.tab;
-    updateBell();
     $("#title").textContent = TITLES[S.tab];
     var due = dueList().length;
     $("#subtitle").textContent = new Date().toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" }) + "";
     var badge = $("#dueBadge"); badge.hidden = !due; badge.textContent = due > 99 ? "99+" : due;
-    var navTab = (S.tab === "lists" || S.tab === "catchup") ? "today" : S.tab;
+    var navTab = S.tab === "lists" ? "today" : S.tab;
+    $("#addBtn").hidden = navTab !== "today"; /* a new person starts on Clients, nowhere else */
     document.querySelectorAll(".tabs button").forEach(function (b) { if (b.dataset.tab === navTab) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
     $("#warnBar").innerHTML = S.offline ? '<div class="warn">Can\'t reach the server right now. ' + (S.contacts.size ? 'You are looking at your last saved copy, and changes will not save until the connection is back.' : 'Your contacts will show up here as soon as it is back.') + (S.loadError ? ' <span class="muted">(' + esc(S.loadError) + ')</span>' : '') + ' <button class="lnk" type="button" data-act="refresh">Try again</button></div>' : (S.connectNote && !S.loaded ? '<div class="warn">Still connecting to your database...</div>' : "");
     renderBulk();
@@ -452,7 +447,6 @@
     else if (S.contacts.size === 0 && S.offline) $("#view").innerHTML = '<div class="card empty"><h2>Can\'t load your contacts</h2><p>Check your connection, then tap Try again above.</p></div>';
     else if (S.contacts.size === 0) renderEmpty();
     else if (S.tab === "today") renderToday();
-    else if (S.tab === "catchup") renderCatchup();
     else if (S.tab === "pipeline") renderPipeline();
     else if (S.tab === "email") { if (window.CDMailUI) window.CDMailUI.render(); }
     else renderMore();
@@ -556,23 +550,8 @@
     var shown = ms.slice(0, 8);
     return '<div class="card" style="margin-bottom:12px"><div class="sec" style="margin:0 0 4px"><h2>Moments this week</h2><span class="meta num">' + ms.length + '</span></div>' + shown.map(momentRow).join("") + (ms.length > shown.length ? '<p class="note" style="margin:8px 0 0">' + (ms.length - shown.length) + " more coming up</p>" : "") + '<p class="note" style="margin:8px 0 0">Tap Done after you send. Add birthdays and closing dates inside a contact.</p></div>';
   }
-  var TOUCH_RE = /^(Talked|Sent a message|No answer|Call:|Text:|WhatsApp:|Email:|Meeting:|Note:|Birthday wishes|Family birthday|Home anniversary)/;
-  function weekStats() {
-    var since = addDays(today(), -6), touches = 0, leads = 0;
-    all().forEach(function (c) {
-      (c.log || []).forEach(function (l) { if (l.d >= since && TOUCH_RE.test(l.t || "")) touches++; });
-      if (c.added && c.added >= since) leads++;
-    });
-    return { touches: touches, leads: leads, deals: (S.settings.deals || []).filter(function (d) { return d.date >= since; }).length };
-  }
-
   /* ---------- Real Estate OS: reached counter, shared with the Tasks page (tasks.html) ----------
      The counting rules live in osstats.js so Today here and Tasks always agree. */
-  var TASKS_URL = "tasks.html";
-  function osLinksCard() {
-    var L = [["home.html", "Home", "Your whole day on one screen"], [TASKS_URL + "#today", "Today", "What to do now, one thing first"], [TASKS_URL + "#calendar", "Calendar", "Events, tasks and posts by day"], [TASKS_URL + "#ideas", "Ideas", "Write it down, then plan it"], [TASKS_URL + "#pillars", "Pillars", "The next step in each goal"], ["map.html", "2027 MAP", "The yearly plan and the numbers"]];
-    return '<div class="card stack" style="margin-bottom:12px"><h2>Your day</h2><div class="ways">' + L.map(function (x) { return '<a href="' + x[0] + '"><b>' + x[1] + "</b><span>" + x[2] + "</span></a>"; }).join("") + "</div></div>";
-  }
   function osStats() {
     var s = window.CDStats.compute(all(), today());
     s.goalYear = S.settings.goalYear; s.dealsListings = dealCount("listing"); s.dealsBuyers = dealCount("buyer");
@@ -583,22 +562,6 @@
     var n = function (x) { return Number(x).toLocaleString("en-CA"); };
     return "Realtor OS numbers (" + fdate(today()) + "): " + n(s.reached) + " of " + n(s.contacts) + " contacts reached (" + s.pct + "%), " + n(s.left) + " left. Today: " + s.touchesToday + " calls or messages, " + s.emailsToday + " mass emails sent, " + s.dueToday + " due. Consent recorded: " + n(s.consented) + ". " + s.goalYear + ": listings " + s.dealsListings + " of " + s.goalListings + ", buyers " + s.dealsBuyers + " of " + s.goalBuyers + ".";
   }
-  function osCard() {
-    var s = osStats();
-    if (!s.contacts) return "";
-    var C = 2 * Math.PI * 42, off = C * (1 - Math.min(100, s.pct) / 100), n = function (x) { return Number(x).toLocaleString("en-CA"); };
-    var gauge = '<svg class="gauge" viewBox="0 0 100 100" role="progressbar" aria-valuenow="' + s.reached + '" aria-valuemin="0" aria-valuemax="' + s.contacts + '" aria-label="Contacts reached"><circle class="gt" cx="50" cy="50" r="42"/>' +
-      (s.reached > 0 ? '<circle class="gf" cx="50" cy="50" r="42" transform="rotate(-90 50 50)" stroke-dasharray="' + C.toFixed(2) + '" stroke-dashoffset="' + off.toFixed(2) + '"/>' : '<circle class="gd" cx="50" cy="8" r="4.5"/>') +
-      '<text x="50" y="57">' + s.pct + '%</text></svg>';
-    return '<div class="card os" style="margin-bottom:12px"><div class="hero-top">' + gauge + '<div class="hero-txt"><div class="lbl">Reached at least once</div><div class="big num">' + n(s.reached) + ' <small>of ' + n(s.contacts) + '</small></div><div class="hsub">' + n(s.left) + ' still to reach</div></div></div>' +
-      '<div class="tiles"><div><b class="num">' + s.touchesToday + '</b><span>touches today</span></div><div><b class="num">' + s.emailsToday + '</b><span>emails today</span></div><div><b class="num">' + s.dueToday + '</b><span>follow-ups due</span></div></div>' +
-      '<div class="row"><a class="lnk" href="' + TASKS_URL + '#today">Open Today</a><a class="lnk ghost" href="home.html">Home</a></div></div>';
-  }
-  function weekCard() {
-    var w = weekStats();
-    return '<div class="card wk" style="margin-bottom:12px"><div class="lbl">Last 7 days</div><div class="three"><div><b class="num">' + w.touches + "</b><span>touches</span></div><div><b class=\"num\">" + w.leads + "</b><span>new leads</span></div><div><b class=\"num\">" + w.deals + "</b><span>deals closed</span></div></div></div>";
-  }
-
   /* ---------- Buyer profile + match ---------- */
   function money(v) {
     var t = String(v == null ? "" : v).toLowerCase().replace(/[$,\s]/g, ""), mult = 1;
@@ -709,9 +672,10 @@
     return Object.keys(rows).map(function (k) { return rows[k]; }).sort(function (a, b) { return b.leads - a.leads || b.spend - a.spend; });
   }
   function dollars(n) { return "$" + Math.round(n).toLocaleString("en-CA"); }
+  function reachedLine() { var s = osStats(), n = function (x) { return Number(x).toLocaleString("en-CA"); }; return s.contacts ? '<div class="row" style="justify-content:space-between"><span class="muted">Contacts reached at least once</span><b class="num">' + n(s.reached) + " of " + n(s.contacts) + "</b></div>" : ""; }
   function scorecardCard() {
     var rows = scoreRows(), p = S.period || "90", sp = (S.settings.spend || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 5);
-    var h = '<div class="card stack" style="margin-bottom:12px"><h2>Scorecard</h2><div class="chips" role="group" aria-label="Period">' + [["30", "30 days"], ["90", "90 days"], ["all", "All time"]].map(function (x) { return '<button class="chip" type="button" data-act="period" data-v="' + x[0] + '" aria-pressed="' + (p === x[0] ? "true" : "false") + '">' + x[1] + "</button>"; }).join("") + "</div>";
+    var h = '<div class="card stack" style="margin-bottom:12px"><h2>Scorecard</h2>' + reachedLine() + '<div class="chips" role="group" aria-label="Period">' + [["30", "30 days"], ["90", "90 days"], ["all", "All time"]].map(function (x) { return '<button class="chip" type="button" data-act="period" data-v="' + x[0] + '" aria-pressed="' + (p === x[0] ? "true" : "false") + '">' + x[1] + "</button>"; }).join("") + "</div>";
     if (rows.length) {
       h += '<div class="tbl"><table class="rh"><tr><th>Source</th><th>Leads</th><th>Mtgs</th><th>Deals</th><th>Spend</th><th>Per lead</th></tr>' + rows.map(function (r) {
         return "<tr><td>" + esc(r.source) + '</td><td class="num">' + r.leads + '</td><td class="num">' + r.mtg + '</td><td class="num">' + r.deals + '</td><td class="num">' + (r.spend ? dollars(r.spend) : "") + '</td><td class="num">' + (r.spend && r.leads ? dollars(r.spend / r.leads) : "") + "</td></tr>";
@@ -723,7 +687,6 @@
   }
 
   /* ---------- Today ---------- */
-  function scoreCard(label, n, goal) { var pct = Math.min(100, Math.round(n / Math.max(goal, 1) * 100)); return '<div class="card"><div class="lbl">' + esc(label) + '</div><div class="big num">' + n + ' <small>/ ' + goal + '</small></div><div class="bar" role="progressbar" aria-valuenow="' + n + '" aria-valuemin="0" aria-valuemax="' + goal + '" aria-label="' + esc(label) + '"><i style="width:' + pct + '%"></i></div></div>'; }
   function dealCount(type) { var y = String(S.settings.goalYear); return (S.settings.deals || []).filter(function (d) { return d.type === type && String(d.date || "").slice(0, 4) === y; }).length; }
   function reachRow(c) {
     var out = "";
@@ -745,21 +708,12 @@
       '<span class="ct"><span class="nm">' + esc(nm(c)) + '</span><span class="ln"><span>' + esc(kindLabel(c)) + '</span><span class="sep" aria-hidden="true">&middot;</span><span>' + esc(stageLabel(c)) + "</span></span></span>" +
       '<span class="cr">' + right + '</span><span class="cv">' + CHEV + "</span></button>" + (isDue ? "</article>" : "</div>");
   }
-  function leadsSection() {
-    var l = leadList(), cap = 5, shown = S.showAllLeads ? l : l.slice(0, cap);
-    var h = '<section class="csec" id="leadsSec" aria-label="Leads"><div class="sec"><h2>Leads</h2><span class="meta num">' + l.length + " open</span></div>";
-    if (!l.length) h += '<div class="card empty slim"><p>No open leads right now. Tap + New lead to add one.</p></div>';
-    else h += '<div class="clist">' + shown.map(function (c) { return crow(c, "lead"); }).join("") + "</div>";
-    if (l.length > cap) h += '<p class="more cfoot"><button type="button" data-act="leadsall">' + (S.showAllLeads ? "Show fewer" : "Show all " + l.length + " leads") + "</button></p>";
-    h += "</section>";
-    return h;
-  }
   /* Clients has two views: who is due today, and everyone. */
   function clientsSeg(cur) {
-    return '<div class="clseg" role="group" aria-label="Clients view"><button type="button" data-act="gotab" data-v="today" aria-pressed="' + (cur === "today") + '">Due today</button><button type="button" data-act="gotab" data-v="catchup" aria-pressed="' + (cur === "catchup") + '">Catch up</button><button type="button" data-act="gotab" data-v="lists" aria-pressed="' + (cur === "lists") + '">Everyone</button></div>';
+    return '<div class="clseg" role="group" aria-label="Clients view"><button type="button" data-act="gotab" data-v="today" aria-pressed="' + (cur === "today") + '">Due</button><button type="button" data-act="gotab" data-v="lists" aria-pressed="' + (cur === "lists") + '">Everyone</button></div>';
   }
-  /* ---------- Catch up (v2.8): work through everyone due or overdue, spread the backlog ---------- */
-  var CU_STEP = 30, CU_PER = 17;
+  /* ---------- Spread a backlog of follow-ups over the next working days ---------- */
+  var CU_PER = 17;
   function isWorkday(ymd) { var p = ymd.split("-").map(Number), wd = new Date(p[0], p[1] - 1, p[2]).getDay(), md = ymd.slice(5); return wd !== 0 && md !== "12-25" && md !== "12-26"; }
   function nextWorkdays(from, n) { var out = [], d = from; while (out.length < n) { if (isWorkday(d)) out.push(d); d = addDays(d, 1); } return out; }
   /* Hottest first, then the most recently due. */
@@ -770,23 +724,6 @@
       return x - y || (b.next || "").localeCompare(a.next || "") || nm(a).localeCompare(nm(b));
     });
   }
-  function cuRow(c) {
-    var ph = String(c.phone || "").replace(/[^\d+]/g, ""), late = c.next < today();
-    var kinds = KINDS.map(function (k) { return '<button class="chip" type="button" data-act="cukind" data-id="' + esc(c.id) + '" data-v="' + k + '" aria-pressed="' + (c.kind === k ? "true" : "false") + '">' + capw(k) + "</button>"; }).join("");
-    return '<article class="cu"><div class="cu-top"><button class="cu-name" type="button" data-act="act" data-id="' + esc(c.id) + '" aria-haspopup="dialog">' + avatar(c) + '<span class="ct"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + (late ? dueShort(c) : "Today") + "</span>" + (c.source ? "<span>" + esc(c.source) + "</span>" : "") + "</span></span></button></div>" +
-      '<div class="cu-go">' + (ph ? '<a class="btn small" href="tel:' + esc(ph) + '">Call</a><a class="btn small" target="_blank" rel="noopener" href="' + esc(waUrl(c, defaultMsg(c))) + '">WhatsApp</a>' : "") + (c.email ? '<a class="btn small" href="mailto:' + esc(c.email) + '">Email</a>' : "") + "</div>" +
-      '<div class="cu-out"><button class="btn small primary" type="button" data-act="talked" data-id="' + esc(c.id) + '">Talked</button><button class="btn small" type="button" data-act="messaged" data-id="' + esc(c.id) + '">Messaged</button><button class="btn small" type="button" data-act="noanswer" data-id="' + esc(c.id) + '">No answer</button><button class="btn small" type="button" data-act="later" data-id="' + esc(c.id) + '">Later</button></div>' +
-      '<div class="chips cu-kind" role="group" aria-label="Type">' + kinds + "</div></article>";
-  }
-  function renderCatchup() {
-    var l = catchupList(), lim = S.cuLimit || CU_STEP, shown = l.slice(0, lim), h = clientsSeg("catchup");
-    h += '<div class="sec"><h2>Due now</h2><span class="row"><span class="meta num">' + l.length + " people</span>" + (l.length ? '<button class="btn small" type="button" data-act="cuspread">Spread these out</button>' : "") + "</span></div>";
-    if (!l.length) h += '<div class="card empty"><h2>All caught up</h2><p>Nobody is due right now. New follow-ups show up here on their date.</p></div>';
-    else h += '<div class="cu-list">' + shown.map(cuRow).join("") + "</div>";
-    if (l.length > shown.length) h += '<p class="more"><button type="button" data-act="cumore">Show ' + Math.min(CU_STEP, l.length - shown.length) + " more</button> <span class=\"num\">(" + (l.length - shown.length) + " hidden)</span></p>";
-    h += '<p class="note" style="margin-top:12px">Call, WhatsApp and Email open the chat or call. Tap Talked, Messaged, No answer or Later after, and the next date is set for you.</p>';
-    $("#view").innerHTML = h;
-  }
   /* Spread these out: everyone due now gets a new follow-up date, N a day over the next working days, hottest first.
      Only the next date changes. Nothing is logged as a touch. */
   function spreadPlan(n) {
@@ -796,7 +733,7 @@
   }
   function openSpread() {
     var l = catchupList(); if (!l.length) return;
-    var def = S.cuPer || CU_PER;
+    var def = S.cuPer || S.settings.dailyCap || CU_PER;
     S.sheetId = "__spread";
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="Spread these out"><div class="sheet-top"><h2>Spread ' + l.length + ' follow-ups</h2><button class="btn" type="button" data-act="closesheet">Close</button></div>' +
       '<div class="stack"><label>How many a day<input class="field num" id="cuPer" type="number" min="1" max="200" value="' + def + '"></label>' +
@@ -823,13 +760,12 @@
 
   function renderToday() {
     var due = dueList(), cap = S.settings.dailyCap || 15, shown = S.showAllDue ? due : due.slice(0, cap), h = clientsSeg("today");
-    /* tdgrid: one column on a phone; the list and a numbers panel side by side on a laptop or tablet */
+    /* tdgrid: one column on a phone; the list and the Spotlight Card side by side on a laptop */
     var wideSpot = spotOn(), spot = wideSpot ? spotWho() : spotNext(), lead = !wideSpot && spot;
     h += '<div class="tdgrid' + (wideSpot && spot ? " spot" : "") + '"><div class="tdmain">';
     if (lead) h += spotCard(lead);
-    h += leadsSection();
     if (due.length) {
-      h += '<section class="csec" id="dueSec" aria-label="Due"><div class="sec"><h2>Due today</h2><span class="meta num">' + shown.length + " of " + due.length + " due</span></div><div class=\"clist\">" + shown.filter(function (c) { return !lead || c.id !== lead.id || shown.length === 1; }).map(function (c) { return crow(c, "due"); }).join("") + "</div></section>";
+      h += '<section class="csec" id="dueSec" aria-label="Due"><div class="sec"><h2>Due today</h2><span class="row"><span class="meta num">' + due.length + (due.length === 1 ? " person" : " people") + "</span>" + (due.length > cap ? '<button class="btn small" type="button" data-act="cuspread">Spread out</button>' : "") + "</span></div><div class=\"clist\">" + shown.filter(function (c) { return !lead || c.id !== lead.id || shown.length === 1; }).map(function (c) { return crow(c, "due"); }).join("") + "</div></section>";
       if (due.length > shown.length) h += '<p class="more"><button type="button" data-act="showall">Show all ' + due.length + " due</button> (your daily list is capped at " + cap + ")</p>";
     } else {
       var up = all().filter(function (c) { return c.stage !== "Dead" && c.next; }).sort(function (a, b) { return a.next.localeCompare(b.next) || byPriority(a, b); }).slice(0, 8);
@@ -837,13 +773,7 @@
       if (up.length) h += '<div class="sec"><h2>Coming up</h2><span class="meta">next ' + up.length + "</span></div><div>" + up.map(function (c) { return listRow(c, false); }).join("") + "</div>";
     }
     h += momentsCard();
-    /* Numbers go under the list (a side panel on a wide screen). The Board shows them first. */
-    h += "</div>" + (wideSpot && spot ? '<div class="spotcol" id="spotHere"></div>' : "") + '<aside class="tdside">';
-    h += '<div class="sec" style="margin-top:18px"><h2>Your numbers</h2><a class="lnk ghost" href="home.html">Open Home</a></div>';
-    h += osCard();
-    h += '<div class="score">' + scoreCard(S.settings.goalYear + " listings", dealCount("listing"), S.settings.listingsGoal) + scoreCard(S.settings.goalYear + " buyers", dealCount("buyer"), S.settings.buyersGoal) + "</div>";
-    h += weekCard();
-    h += "</aside></div>";
+    h += "</div>" + (wideSpot && spot ? '<div class="spotcol" id="spotHere"></div>' : "") + "</div>";
     /* The card itself is kept across redraws, so a note you are typing is never lost. */
     var ae = document.activeElement, keep = ae && spotEl && spotEl.contains(ae) ? ae : null, rowId = ae && ae.classList && ae.classList.contains("crow-b") ? ae.dataset.id : "";
     var at = keep && keep.tagName === "INPUT" ? [keep.selectionStart, keep.selectionEnd] : null;
@@ -885,9 +815,9 @@
     all().forEach(function (c) { var q = pipeOf(c), col = colOf(c); if (col) { counts[q]++; if (q === p) by[col].push(c); } });
     var h = '<div class="seg" role="group" aria-label="Pipeline">' + ["buyer", "seller"].map(function (k) {
       return '<button type="button" class="segb" data-act="pipe" data-v="' + k + '" aria-pressed="' + (k === p) + '">' + PIPES[k].label + ' <span class="num">' + counts[k] + "</span></button>";
-    }).join("") + '<button class="btn small primary" type="button" data-act="pickopen">+ Add</button></div>';
+    }).join("") + '<button class="btn small primary" type="button" data-act="pickopen">Add people</button></div>';
     h += unsortedCard();
-    h += counts[p] ? '<p class="note">Tap a card to open it. Arrows move it one stage; on a computer you can drag it. The last arrow files it under Past client.</p>' : '<p class="note"><strong>No ' + def.noun + ' on this board yet.</strong> Tap + Add and pick people from your contacts. They start in Cold.</p>';
+    h += counts[p] ? '<p class="note">Tap a card to open it. Arrows move it one stage; on a computer you can drag it. The last arrow files it under Past client.</p>' : '<p class="note"><strong>No ' + def.noun + ' on this board yet.</strong> Tap Add people and pick them from your contacts. They start in Cold.</p>';
     h += '<div class="board" data-pipe="' + p + '">';
     def.stages.forEach(function (s, i) {
       var lst = by[s].sort(byPriority), lim = S.pipeMore[p + s] || 25, shown = lst.slice(0, lim);
@@ -958,6 +888,7 @@
   var GROUPS = [
     ["client", "Past clients", function (c) { return c.rel === "Client" || c.stage === "Closed" || c.stage === "Past client" || c.consent === "client"; }],
     ["soi", "SOI", function (c) { return c.rel === "SOI"; }],
+    ["lead", "Open leads", isLead],
     ["inbound", "Contacted me", function (c) { return INBOUND.indexOf(c.source) >= 0; }]
   ];
   function inGroup(c, g) { var x = GROUPS.filter(function (y) { return y[0] === g; })[0]; return !x || x[2](c); }
@@ -992,20 +923,21 @@
     if (listsShellFor !== "on" || !$("#listResults")) {
       var provs = PROVS.filter(function (p) { return all().some(function (c) { return c.province === p; }); });
       var srcs = Array.from(new Set(all().map(function (c) { return c.source; }).filter(Boolean))).sort();
-      $("#view").innerHTML = clientsSeg("lists") + '<div class="chips" role="group" aria-label="Quick groups" style="margin:4px 0 8px">' + GROUPS.map(function (g) { return '<button class="chip" type="button" data-act="fgroup" data-v="' + g[0] + '" aria-pressed="' + (S.f.group === g[0] ? "true" : "false") + '">' + esc(g[1]) + ' <span class="num">' + all().filter(g[2]).length + "</span></button>"; }).join("") + "</div>" + '<div class="filters"><input class="field wide" id="fq" type="search" placeholder="Search name, phone, email, tag" value="' + esc(S.f.q) + '" aria-label="Search">' +
+      $("#view").innerHTML = clientsSeg("lists") + '<div class="chips" role="group" aria-label="Quick groups" style="margin:4px 0 8px">' + GROUPS.map(function (g) { return '<button class="chip" type="button" data-act="fgroup" data-v="' + g[0] + '" aria-pressed="' + (S.f.group === g[0] ? "true" : "false") + '">' + esc(g[1]) + ' <span class="num">' + all().filter(g[2]).length + "</span></button>"; }).join("") + "</div>" + '<div class="fbar"><input class="field" id="fq" type="search" placeholder="Search name, phone, email, tag" value="' + esc(S.f.q) + '" aria-label="Search"><button class="btn" id="fBtn" type="button" data-act="filters" aria-controls="fPanel"></button></div><div class="filters" id="fPanel">' +
         '<select class="field" id="fprov" aria-label="Province">' + opt(provs, S.f.prov, "All provinces") + '</select><select class="field" id="ftemp" aria-label="Temperature">' + opt(TEMPS, S.f.temp, "Any temperature") + "</select>" +
         '<select class="field" id="fstage" aria-label="Stage">' + opt(ALL_STAGES, S.f.stage, "Any stage") + '</select><select class="field" id="fkind" aria-label="Type">' + opt(KINDS, S.f.kind, "Any type") + "</select>" +
-        '<select class="field" id="fsource" aria-label="Source">' + opt(srcs, S.f.source, "Any source") + '</select><select class="field" id="fconsent" aria-label="Email consent"><option value="">Any email consent</option><option value="none"' + (S.f.consent === "none" ? " selected" : "") + '>No consent recorded</option><option value="yes"' + (S.f.consent === "yes" ? " selected" : "") + '>Has consent</option></select><input class="field" id="ftag" type="text" placeholder="Tag contains" value="' + esc(S.f.tag) + '" aria-label="Tag contains">' +
-        '<div class="row wide"><label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="femail"' + (S.f.email ? " checked" : "") + '> Has email</label><label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="fphone"' + (S.f.phone ? " checked" : "") + '> Has phone</label><button class="btn small" type="button" data-act="clearf">Clear</button></div></div><div id="listResults"></div>';
+        '<select class="field" id="fsource" aria-label="Source">' + opt(srcs, S.f.source, "Any source") + '</select><select class="field" id="fconsent" aria-label="Email consent"><option value="">Any email consent</option><option value="none"' + (S.f.consent === "none" ? " selected" : "") + '>No consent recorded</option><option value="yes"' + (S.f.consent === "yes" ? " selected" : "") + '>Has consent</option></select>' +
+        '<div class="row wide"><label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="femail"' + (S.f.email ? " checked" : "") + '> Has email</label><label class="chip" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="fphone"' + (S.f.phone ? " checked" : "") + '> Has phone</label><button class="btn small" type="button" data-act="clearf">Clear filters</button></div></div><div id="listResults"></div>';
       listsShellFor = "on";
     }
+    var nf = ["prov", "temp", "stage", "kind", "source", "consent", "tag", "email", "phone"].filter(function (k) { return S.f[k]; }).length, fb = $("#fBtn");
+    fb.innerHTML = "Filters" + (nf ? ' <span class="num">' + nf + "</span>" : ""); fb.setAttribute("aria-expanded", S.showF ? "true" : "false"); $("#fPanel").hidden = !S.showF;
     var res = filtered(), lim = S.f.limit, shown = res.slice(0, lim), h = "";
-    h += '<div class="sec" style="margin-top:6px"><h2 class="num">' + res.length + (res.length === 1 ? " contact" : " contacts") + '</h2><span class="row"><button class="btn small" type="button" data-act="match">Match buyers</button><button class="btn small" type="button" data-act="selmode">' + (S.selecting ? "Done" : "Select") + '</button><button class="btn small" type="button" data-act="export">Export CSV</button></span></div>';
-    if (S.selecting) h += '<div class="row" style="margin-bottom:8px"><button class="btn small" type="button" data-act="selall" data-n="' + res.length + '">Select all ' + res.length + '</button><button class="btn small" type="button" data-act="selnone">Clear selection</button></div>';
+    h += '<div class="sec" style="margin-top:6px"><h2 class="num">' + res.length + (res.length === 1 ? " contact" : " contacts") + '</h2><span class="row"><button class="btn small" type="button" data-act="match">Match buyers</button><button class="btn small" type="button" data-act="selmode">' + (S.selecting ? "Done" : "Select") + '</button></span></div>';
+    if (S.selecting) h += '<div class="row" style="margin-bottom:8px"><button class="btn small" type="button" data-act="selall" data-n="' + res.length + '">Select all ' + res.length + '</button><button class="btn small" type="button" data-act="selnone">Clear selection</button><button class="btn small" type="button" data-act="export">Export CSV</button></div><p class="note" style="margin:0 0 8px">The export has name, email, phone, province, tags and stage. Never your notes.</p>';
     h += shown.map(function (c) { return listRow(c, S.selecting); }).join("");
     if (!res.length) h += '<div class="card empty"><p style="margin:0">No contacts match these filters.</p></div>';
     if (res.length > shown.length) h += '<p class="more"><button type="button" data-act="listmore">Show 60 more</button> <span class="num">(' + (res.length - shown.length) + " hidden)</span></p>";
-    h += '<p class="note" style="margin-top:14px">Exports include name, email, phone, province, tags and stage. Notes are never exported.</p>';
     $("#listResults").innerHTML = h;
   }
   function renderBulk() {
@@ -1074,7 +1006,7 @@
     return Promise.resolve(anchor());
   }
   function exportCsv(rows, name) {
-    if (!rows.length) { toast("Nothing to export"); return; }
+    if (!rows.length) { toast("Tick the people to export first"); return; }
     saveFile(name, csvOf(rows), "text/csv").then(function (ok) { if (ok) toast("Saved " + rows.length + " contacts"); });
   }
   function exportBackup() {
@@ -1086,25 +1018,15 @@
   /* ---------- More ---------- */
   function renderMore() {
     var st = S.settings, deals = (st.deals || []).slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
-    var h = osLinksCard() + scorecardCard() + '<div class="card stack"><h2>Goals</h2><div class="two"><label>Listings<input class="field num" id="gList" type="number" min="0" value="' + st.listingsGoal + '"></label><label>Buyers<input class="field num" id="gBuy" type="number" min="0" value="' + st.buyersGoal + '"></label></div><div class="two"><label>Goal year<input class="field num" id="gYear" type="number" min="2026" value="' + st.goalYear + '"></label><label>Daily list size<input class="field num" id="gCap" type="number" min="1" max="100" value="' + st.dailyCap + '"></label></div><p class="note" style="margin:0">Deals count toward a goal when you mark a contact closed with a date in the goal year.</p></div>';
+    var h = scorecardCard() + '<div class="card stack"><h2>Goals</h2><div class="two"><label>Listings<input class="field num" id="gList" type="number" min="0" value="' + st.listingsGoal + '"></label><label>Buyers<input class="field num" id="gBuy" type="number" min="0" value="' + st.buyersGoal + '"></label></div><div class="two"><label>Goal year<input class="field num" id="gYear" type="number" min="2026" value="' + st.goalYear + '"></label><label>Daily list size<input class="field num" id="gCap" type="number" min="1" max="100" value="' + st.dailyCap + '"></label></div><p class="note" style="margin:0">Deals count toward a goal when you mark a contact closed with a date in the goal year.</p></div>';
     h += '<div class="card stack" style="margin-top:12px"><h2>Follow-up rhythm</h2><table class="rh"><tr><th>Temperature</th><th>Next follow-up</th></tr>' + TEMPS.map(function (t) { return "<tr><td>" + pill(t) + "</td><td>" + RHYTHM_LABEL[t] + "</td></tr>"; }).join("") + '<tr><td>Closed</td><td>after 2 weeks</td></tr><tr><td>Past client</td><td>every 3 months</td></tr></table><p class="note" style="margin:0">Logging a touch sets the next date from this rhythm. No answer retries in 3 days.</p></div>';
-    h += '<div class="card stack" style="margin-top:12px"><h2>Schedule</h2><p class="note" style="margin:0">Spread every follow-up date out again from today, by temperature. Use this on your first live day so Today starts clean.</p><button class="btn' + (S.confirmSpread ? " primary" : "") + '" type="button" data-act="spread">' + (S.confirmSpread ? "Tap again to reschedule " + all().filter(function (c) { return c.stage !== "Dead"; }).length + " contacts" : "Spread dates from today") + "</button></div>";
     h += '<div class="card stack" style="margin-top:12px"><h2>Closed deals</h2>' + (deals.length ? deals.map(function (d) { return '<div class="row" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="muted">' + (d.type === "listing" ? "listing" : "buyer") + ", " + esc(fdate(d.date)) + '</span></span><button class="btn small danger" type="button" data-act="deldeal" data-id="' + esc(d.id) + '">Remove</button></div>'; }).join("") : '<p class="note" style="margin:0">No deals yet. Open a contact and tap Mark closed.</p>') + "</div>";
-    h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><button class="btn primary" type="button" data-act="backup">Download backup (.json)</button><button class="btn" type="button" data-act="exportall">Export contact list (.csv)</button><p class="note" style="margin:0">The backup has everything, including your private notes, so keep that file somewhere safe. The CSV leaves notes out. Download a backup after any big session.</p></div>';
-    h += '<div class="card stack" style="margin-top:12px"><h2>Restore a backup</h2>' + restoreCard() + "</div>";
-    h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
+    h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><button class="btn primary" type="button" data-act="backup">Download backup (.json)</button><p class="note" style="margin:0">It has everything, including your private notes, so keep that file somewhere safe.</p><div class="sec-lbl">Restore a backup</div>' + restoreCard() + "</div>";
+    var light = document.documentElement.getAttribute("data-theme") === "light", unseen = unseenCount();
+    h += '<div class="card stack" style="margin-top:12px"><h2>Look</h2><div class="chips" role="group" aria-label="Look">' + [["dark", "Dark"], ["light", "Light"]].map(function (x) { return '<button class="chip" type="button" data-act="theme" data-v="' + x[0] + '" aria-pressed="' + ((x[0] === "light") === light) + '">' + x[1] + "</button>"; }).join("") + "</div></div>";
+    h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new' + (unseen ? " (" + (unseen > 9 ? "9+" : unseen) + ")" : "") + '</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
     $("#view").innerHTML = h;
   }
-  function spread() {
-    if (!S.confirmSpread) { S.confirmSpread = true; render(); setTimeout(function () { if (S.confirmSpread) { S.confirmSpread = false; scheduleRender(); } }, 6000); return; }
-    S.confirmSpread = false; var td = today(), groups = {};
-    all().forEach(function (c) { if (c.stage === "Dead") return; var k = c.stage === "New" ? "new" : (c.stage === "Past client" ? "past" : c.temp); (groups[k] = groups[k] || []).push(c); });
-    var span = { "new": 0, past: 90, hot: 2, warm: 7, cold: 30, stale: 90 }, jobs = [];
-    Object.keys(groups).forEach(function (k) { var lst = groups[k].sort(byPriority); lst.forEach(function (c, j) { jobs.push([c.id, addDays(td, Math.floor(j * (span[k] || 30) / lst.length))]); }); });
-    toast("Rescheduling " + jobs.length + " contacts...");
-    saveMany(jobs.map(function (j) { return [j[0], { next: j[1] }]; })).then(function () { toast("Follow-ups spread from today"); }, function () {});
-  }
-
   /* ---------- actions ---------- */
   function touch(id, kind) {
     var c = S.contacts.get(id); if (!c) return; var t = today();
@@ -1132,7 +1054,7 @@
       '<div class="sec-lbl">Stage</div><div id="shStage"></div><div class="sec-lbl">Temperature</div><div id="shTemp"></div><div class="sec-lbl">Type</div><div id="shKind"></div><div class="note" id="shPipe" style="margin-top:6px"></div>' +
       '<div class="sec-lbl">Next follow-up</div><div class="row"><input class="field" style="width:auto" id="shNext" type="date" value="' + esc(c.next) + '"><div id="shQuick" class="row"></div></div><div class="note" id="shLast2"></div>' +
       '<div class="sec-lbl">Buyer profile</div><div id="shBuy"></div>' +
-      '<div class="sec-lbl">Moments</div><div class="two"><label>Birthday<input class="field" id="shBday" type="date"></label><label>Closed with me<input class="field" id="shClose" type="date"></label></div><div class="note">Birthday year does not matter. These show on Today the week they happen.</div>' +
+      '<div class="sec-lbl">Moments</div><div class="two"><label>Birthday<input class="field" id="shBday" type="date"></label><label>Closed with me<input class="field" id="shClose" type="date"></label></div><div class="note">Birthday year does not matter. These show on Clients the week they happen.</div>' +
       '<div class="sec-lbl">Family</div><div id="shFamily"></div><div class="card stack" style="margin-top:8px"><div class="two"><label>Name<input class="field" id="famName" placeholder="Shveta"></label><label>Relationship<select class="field" id="famRel">' + FAMRELS.map(function (r) { return "<option>" + esc(r) + "</option>"; }).join("") + '</select></label></div><div class="row" style="align-items:flex-end"><label style="flex:1;min-width:0">Birthday<input class="field" id="famBday" type="date"></label><button class="btn" type="button" data-act="addfam">Add</button></div><div class="note">Year does not matter. Their birthdays show on Today the week they happen, with a message to this contact.</div></div>' +
       '<div class="sec-lbl">Email</div><div id="shMail"></div>' +
       '<div class="sec-lbl">Tags</div><div id="shTags" class="chips"></div><div class="row" style="margin-top:8px"><input class="field" style="flex:1" id="shTagIn" placeholder="Add a tag, like type:buyer"><button class="btn small" type="button" data-act="addtag">Add</button></div>' +
@@ -1275,7 +1197,7 @@
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="New lead"><div class="sheet-top"><h2>New lead</h2><button class="btn" type="button" data-act="closesheet">Cancel</button></div><div class="stack">' +
       '<div class="two"><label>First name<input class="field" id="nFirst"></label><label>Last name<input class="field" id="nLast"></label></div><div class="two"><label>Phone<input class="field" id="nPhone" inputmode="tel" placeholder="403 555 0123"></label><label>Email<input class="field" id="nEmail" inputmode="email"></label></div>' +
       '<div class="two"><label>Source<select class="field" id="nSource">' + SOURCES.map(function (s) { return "<option>" + esc(s) + "</option>"; }).join("") + '</select></label><label>Province<select class="field" id="nProv">' + PROVS.map(function (p) { return "<option" + (p === "Alberta" ? " selected" : "") + ">" + esc(p) + "</option>"; }).join("") + '</select></label></div>' +
-      '<label>Looking to<select class="field" id="nKind"><option value="">Not sure yet</option><option value="buyer">Buy</option><option value="seller">Sell</option><option value="investor">Invest</option></select></label><label>Note<textarea class="field" id="nNote" placeholder="What are they looking for?"></textarea></label><p class="note" style="margin:0">New leads go to the top of Today as hot, due now.</p><button class="btn primary" type="button" data-act="createlead">Add lead</button></div></div></div>';
+      '<label>Looking to<select class="field" id="nKind"><option value="">Not sure yet</option><option value="buyer">Buy</option><option value="seller">Sell</option><option value="investor">Invest</option></select></label><label>Note<textarea class="field" id="nNote" placeholder="What are they looking for?"></textarea></label><p class="note" style="margin:0">New leads are hot and due right away.</p><button class="btn primary" type="button" data-act="createlead">Add lead</button></div></div></div>';
     $("#veil").addEventListener("click", function (e) { if (e.target.id === "veil") closeSheet(); });
     S.sheetId = "__new";
   }
@@ -1294,7 +1216,7 @@
     var src = $("#nSource").value, prov = $("#nProv").value, t = today(), id = "n" + Date.now().toString(36);
     var rec = { id: id, first: first, last: last, email: email, phone: phone, province: prov, city: "", source: src, rel: "Lead", tags: ["src:" + slug(src), "prov:" + PROV_TAG[prov]].concat(phone ? ["ch:phone"] : [], email ? ["ch:email"] : []), lang: "", added: t, other: "", flags: "", notes: $("#nNote").value.trim(), stage: "New", temp: "hot", kind: $("#nKind").value, next: t, lastTouch: "", log: [{ d: t, t: "Added" }] };
     if (!S.user) return; S.contacts.set(id, rec);
-    chain("c:" + id, function () { return Store.put(rec).then(function () { toast("Lead added to Today"); }); }, function () { S.contacts.delete(id); });
+    chain("c:" + id, function () { return Store.put(rec).then(function () { toast("Lead added. They are due now."); }); }, function () { S.contacts.delete(id); });
     closeSheet(); S.tab = "today"; location.hash = "today"; scheduleRender();
   }
 
@@ -1339,7 +1261,6 @@
     else if (a === "talked" || a === "messaged" || a === "noanswer") { if (spotBusy(el)) return; var inSpot = spotEl && spotEl.contains(el); touch(id2, a); if (inSpot) spotLogged(); if (S.sheetId === "__act") closeSheet(); }
     else if (a === "later") { if (spotBusy(el)) return; var inSp = spotEl && spotEl.contains(el); save(id2, { next: addDays(today(), 7) }); toast("Moved to next week"); if (inSp) spotLogged(); if (S.sheetId === "__act") closeSheet(); }
     else if (a === "act") { if (spotOn()) pickSpot(id2); else openAct(id2); }
-    else if (a === "leadsall") { S.showAllLeads = !S.showAllLeads; render(); }
     else if (a === "acttype") { var ac = S.contacts.get(S.actId); if (ac) save(ac.id, kindFields(ac, el.dataset.v)); }
     else if (a === "actnote") { var ni = $("#actNote"); if (S.actId && ni && ni.value.trim()) { logNote(S.actId, ni.value, "Note"); ni.value = ""; toast("Note added"); } else if (ni) ni.focus(); }
     else if (a === "actprofile") { var pid = S.actId; closeSheet(); if (pid) openSheet(pid); }
@@ -1347,8 +1268,6 @@
     else if (a === "showall") { S.showAllDue = true; render(); }
     else if (a === "pipemore") { S.pipeMore[el.dataset.stage] = (S.pipeMore[el.dataset.stage] || 25) + 25; render(); }
     else if (a === "clearf") { S.f = { q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 }; listsShellFor = ""; render(); }
-    else if (a === "cukind") { var ck = S.contacts.get(id2); if (ck && ck.kind !== el.dataset.v) save(ck.id, kindFields(ck, el.dataset.v)); }
-    else if (a === "cumore") { S.cuLimit = (S.cuLimit || CU_STEP) + CU_STEP; render(); }
     else if (a === "cuspread") openSpread();
     else if (a === "cuspreadgo") spreadGo();
     else if (a === "fgroup") { S.f.group = S.f.group === el.dataset.v ? "" : el.dataset.v; S.f.limit = 60; listsShellFor = ""; render(); }
@@ -1357,9 +1276,9 @@
     else if (a === "selnone") { S.selected.clear(); $("#bulkHost").dataset.n = ""; render(); }
     else if (a === "listmore") { S.f.limit += 60; render(); }
     else if (a === "bulkgo") bulkApply();
-    else if (a === "export") exportCsv(filtered(), "contacts-" + today() + ".csv");
-    else if (a === "exportall") exportCsv(all(), "all-contacts-" + today() + ".csv");
-    else if (a === "spread") spread();
+    else if (a === "filters") { S.showF = !S.showF; renderLists(); }
+    else if (a === "theme") setTheme(el.dataset.v), render();
+    else if (a === "export") exportCsv(filtered().filter(function (c) { return S.selected.has(c.id); }), "contacts-" + today() + ".csv");
     else if (a === "deldeal") { saveSettings({ deals: (S.settings.deals || []).filter(function (d) { return d.id !== id2; }) }); }
     else if (a === "closesheet") closeSheet();
     else if (a === "quick") { save(S.sheetId, { next: addDays(today(), Number(el.dataset.n)) }); }
@@ -1432,12 +1351,10 @@
     document.documentElement.setAttribute("data-theme", t);
     try { localStorage.setItem("cd.theme", t); } catch (e) {}
     var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
-    var b = $("#themeBtn"); if (b) b.setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode");
   }
-  $("#themeBtn").addEventListener("click", function () { setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"); });
   setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
 
-  function setTab(t) { if (TABS.indexOf(t) < 0) t = "today"; S.tab = t; if (location.hash !== "#" + t) location.hash = t; listsShellFor = ""; S.showAllDue = false; S.showAllLeads = false; window.scrollTo(0, 0); render(); }
+  function setTab(t) { if (TABS.indexOf(t) < 0) t = "today"; S.tab = t; if (location.hash !== "#" + t) location.hash = t; listsShellFor = ""; S.showAllDue = false; window.scrollTo(0, 0); render(); }
   window.addEventListener("hashchange", function () { var t = location.hash.slice(1); if (TABS.indexOf(t) >= 0 && t !== S.tab) { S.tab = t; listsShellFor = ""; render(); } });
 
   /* ---------- sign-in ---------- */

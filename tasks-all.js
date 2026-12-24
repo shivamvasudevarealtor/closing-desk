@@ -275,15 +275,15 @@ window.TALL = (function () {
       var kids = [];
       {
         kids.push(h("p", {}, [h("b", { text: "Nothing planned for today." }), " Add a task below" + (M.connected ? "." : " or connect your calendar.")]));
-        if (!M.connected) kids.push(h("a", { class: "tl-btn", href: o.calHref || "tasks.html#today" }, ["Connect Apple Calendar", ic("go")]));
+        if (!M.connected) kids.push(h("a", { class: "tl-btn", href: o.calHref || "tasks.html#calendar" }, ["Connect Apple Calendar", ic("go")]));
       }
       root.appendChild(h("div", { class: "tl-empty" }, kids));
     } else {
-      var ul = h("ul", { class: "tl-list" }), cut = !showAll && shown.length > mx ? mx : shown.length;
+      var ul = h("ul", { class: "tl-list" }), cut = !showAll && shown.length > mx + 2 ? mx : shown.length;
       shown.slice(0, cut).forEach(function (it) { ul.appendChild(row(it, o)); });
       root.appendChild(ul);
       if (shown.length > cut) root.appendChild(h("button", { type: "button", class: "tl-foot", "data-tl-all": "1" }, [h("span", { text: "Show " + (shown.length - cut) + " more" }), ic("go")]));
-      else if (showAll && shown.length > mx) root.appendChild(h("button", { type: "button", class: "tl-foot", "data-tl-all": "0" }, [h("span", { text: "Show less" }), ic("go")]));
+      else if (showAll && shown.length > mx + 2) root.appendChild(h("button", { type: "button", class: "tl-foot", "data-tl-all": "0" }, [h("span", { text: "Show less" }), ic("go")]));
     }
     if (M.later.length && !o.noLater) {
       var lt = h("div", { class: "tl-later" }, [h("h3", { text: "Coming up" })]), lu = h("ul", { class: "tl-lu" });
@@ -308,13 +308,6 @@ window.TALL = (function () {
       d.appendChild(h("div", { class: "tl-box2" }, [
         h("p", { text: ap ? "Approved. Claude's study tasks are back on your list." : "On hold until the course is approved. Claude's study tasks are paused, not deleted." }),
         h("div", { class: "tl-acts" }, [h("button", { type: "button", class: "tl-btn" + (ap ? " ghost" : ""), "data-tl-lic": ap ? "0" : "1" }, [ap ? "Undo: not approved yet" : "I'm approved"])])
-      ]));
-    }
-    if (p.id === "pro") {
-      var mp = window.MAP27;
-      if (mp) d.appendChild(h("div", { class: "tl-box2" }, [
-        h("p", {}, [h("b", { text: mp.YEAR + " target: " }), mp.DEALS + " deals: " + mp.LISTINGS + " listings and " + mp.BUYERS + " buyers."]),
-        h("div", { class: "tl-acts" }, [h("a", { class: "tl-btn ghost", href: "map.html" }, ["Open the " + mp.YEAR + " MAP", ic("go")])])
       ]));
     }
     if (p.id === "com") {
@@ -379,7 +372,7 @@ window.TALL = (function () {
   function drawPillars(root, M, o) {
     root.textContent = ""; root.classList.toggle("compact", !!o.compact);
     var P = M.pil; if (!PD || !P) return;
-    root.appendChild(h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), "Five pillars", h("span", { class: "tl-cn tn" + (P.done ? "" : " zero"), text: P.done + "/" + P.total })])]));
+    root.appendChild(h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), "Five pillars"])]));
     root.appendChild(habitRows(M, "p", { more: true }));
   }
 

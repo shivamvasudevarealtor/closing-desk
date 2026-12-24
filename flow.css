@@ -130,3 +130,8 @@ body[class] .tl-pi.all .tl-pname { color: var(--muted); } body[class] .tl-pi.jus
 .fl-habits .tl-pl { margin: 0 -8px; } .fl-habits .tl-pl > li { border: 0; } .fl-habits .tl-px { padding: 0 8px 10px; }
 .fl-nx.tick { grid-template-columns: 48px minmax(0, 1fr); gap: 0; padding: 2px 12px 2px 0; } .fl-nx.tick .tl-ck { width: 48px; }
 body[class] .fl-nb { display: flex; flex-direction: column; gap: 1px; min-width: 0; width: 100%; min-height: 50px; justify-content: center; padding: 6px 0; border: 0; background: none; text-align: left; } .fl-nt { font-size: 14.5px; overflow-wrap: anywhere; } .fl-nx.tick small { grid-column: auto; }
+
+/* One add button a screen: Calendar has it beside the day, Ideas has its own box. */
+body[data-tab="fl-calendar"] .strip .add, body[data-tab="fl-ideas"] .strip .add { display: none; }
+body[class] .fl-ib.gold { background: var(--accent); color: var(--accent-ink); }
+.fl-goal span { white-space: normal; }

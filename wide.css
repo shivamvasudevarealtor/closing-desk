@@ -79,11 +79,8 @@
   /* index.html pages */
   .app { max-width: 1360px; padding-inline: 32px; padding-block: 20px 48px; }
   body[data-view="pipeline"] .app { max-width: 1640px; }
-  .tdgrid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; }
+  .tdgrid.spot { display: grid; align-items: start; }
   .tdgrid .stack { display: flex; align-items: stretch; }
-  .tdside { position: sticky; top: 20px; }
-  .tdside > .sec:first-child { margin-top: 0 !important; }
-  .tdside > .sec .lnk { display: none; }
   #tellHost { max-width: none; }
 
   /* tasks.html and dashboard.html */
@@ -133,7 +130,7 @@
 
 /* Clients with the Spotlight Card: list, card, numbers */
 @media (min-width: 1180px) {
-  .tdgrid.spot { grid-template-columns: minmax(270px, .85fr) minmax(0, 1.3fr) minmax(250px, .75fr); gap: 20px; }
+  .tdgrid.spot { grid-template-columns: minmax(300px, 1fr) minmax(0, 1.3fr); gap: 20px; }
   .tdgrid.spot .stack { display: flex; }
   .spotcol { position: sticky; top: 20px; min-width: 0; }
   .spotc { max-height: calc(100vh - 40px); overflow-y: auto; }

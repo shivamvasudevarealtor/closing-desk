@@ -472,3 +472,8 @@ button, a.lnk, .btn { transition: background-color .15s, border-color .15s, tran
 
 /* Pipeline: people with no board yet, folded */
 .uns { margin-bottom: 12px; } .uns > summary { display: flex; align-items: center; gap: 10px; min-height: 28px; cursor: pointer; list-style: none; } .uns > summary::-webkit-details-marker { display: none; } .uns > summary::after { content: "\203A"; margin-left: auto; font-size: 20px; color: var(--muted); transition: transform .2s; } .uns[open] > summary::after { transform: rotate(90deg); } .uns[open] > summary { margin-bottom: 6px; }
+
+/* Everyone: the search box with one Filters button beside it */
+.fbar { display: flex; gap: 8px; margin-bottom: 10px; }
+.fbar .field { flex: 1; min-width: 0; }
+.fbar .btn { flex: none; }

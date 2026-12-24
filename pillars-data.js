@@ -9,7 +9,7 @@ window.PIL_DATA = {
       habitsWait: ["Check your email for the course approval"], habits: ["Study block from your study plan"] },
     { id: "pro", short: "Prospecting", n: 2, name: "Prospecting set-up", why: "A proper set-up for finding and keeping conversations going.",
       week: ["Reach the 5 people on Home each day.", "One builder touch a day, spread over Airdrie, Chestermere and Cochrane.", "Send me your numbers (below) so I can set the weekly counts."],
-      habits: ["Log your top 5 people on the Reach out card", "Start one new conversation", "One builder touch"] },
+      habits: ["Log your top 5 people in People to reach", "Start one new conversation", "One builder touch"] },
     { id: "com", short: "Communication", n: 3, name: "Communication", why: "Be firmer. Use the right words, the right amount, and know how to end the conversation.",
       week: ["Practice: answer first, one reason, stop.", "Keep a text under 40 words and an email under 90.", "Score each day with the Stop test below."],
       habits: ["Write the one sentence you want them to walk away with, before each key call", "Answer, one reason, stop, on every call", "Word check one message you sent today"] },

@@ -140,7 +140,7 @@
   BA.canRead = function () { return Mail.canRead(); };
   BA.connect = function () {
     var cid = (S.mail.clientId || "").trim();
-    if (!cid) return Promise.reject(new Error("Add your Google client ID first (Settings, Email)."));
+    if (!cid) return Promise.reject(new Error("Add your Google client ID first (Email settings)."));
     return Mail.connect(cid, S.dir && S.dir.settings.account || undefined, { read: true }).then(function (email) {
       var want = (S.dir && S.dir.settings.account || "").toLowerCase();
       S.wrongAccount = !!(want && email !== want); emit(); return email;

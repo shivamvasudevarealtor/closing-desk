@@ -34,7 +34,6 @@
   };
   function svg(name) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IC[name] + "</svg>"; }
   function ico(name, cls) { return h("span", { class: "hm-i" + (cls ? " " + cls : ""), "aria-hidden": "true", html: svg(name) }); }
-  var SUN = '<svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg>';
   function n(x) { return Number(x).toLocaleString("en-CA"); }
   function pad(x) { return ("0" + x).slice(-2); }
   function cap(s) { s = String(s || ""); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
@@ -48,7 +47,7 @@
   var S = { contacts: null, rows: [], done: [], dueN: 0, temps: null, deals: null, stats: null, goals: null, posts: [], main: null, plan: [], settings: {},
     live: false, status: "load", at: null, saved: false, loadedAt: 0, busy: false,
     sheetId: null, order: [], notes: {}, add: {} };
-  var els = {}, toastTimer = null, raf = 0, lastFocus = null;
+  var els = {}, raf = 0, lastFocus = null;
 
   /* Who you already reached today, in the order you did it (order is kept for this visit). */
   function doneToday(contacts, td) {
@@ -130,10 +129,8 @@
       h("p", { class: "hm-date", text: TD.dateLabel(edmToday(), { weekday: "short", month: "short", day: "numeric" }) + (upd ? " · " + upd : "") })
     ]));
     var tools = h("div", { class: "hm-tools" });
-    tools.appendChild(h("button", { class: "hm-ib" + (S.busy ? " spin" : ""), id: "hmRefresh", type: "button", "aria-label": "Refresh", html: svg("refresh") }));
-    tools.appendChild(h("button", { class: "hm-ib", id: "hmTheme", type: "button", "aria-label": document.documentElement.getAttribute("data-theme") === "light" ? "Switch to dark mode" : "Switch to light mode", html: SUN }));
+    tools.appendChild(h("button", { class: "hm-ib add", type: "button", "data-fl-new": "", "aria-label": "Add a task or idea", html: svg("plus") }));
     tools.appendChild(h("a", { class: "hm-ib more-gear", href: "index.html#more", "aria-label": "Settings", html: svg("sliders") }));
-    tools.appendChild(h("button", { class: "hm-btn hm-new", type: "button", "data-newlead": "1" }, [ico("plus"), "New lead"]));
     el.appendChild(tools);
   }
   function meter(value, label, done, total) {
@@ -157,12 +154,6 @@
     if (S.status === "err") els.alert.appendChild(h("div", { class: "hm-warn", role: "alert" }, [h("span", { text: S.at ? "Offline. You are looking at your last saved copy." : "Can't reach your data right now." }), h("button", { type: "button", id: "hmRetry", text: "Try again" })]));
   }
 
-  /* ---------- happening now ---------- */
-  function renderNow(M) {
-    var el = els.now, x = M.now; el.textContent = ""; el.hidden = !x; if (!x) return;
-    el.appendChild(h("div", { class: "hm-plan-t" }, [h("p", { class: "hm-eye", text: "Happening now" }), h("p", { class: "hm-pt", text: x.title }), h("p", { class: "hm-pm", text: [x.text, x.loc].filter(Boolean).join(" · ") })]));
-  }
-
   /* ---------- the queue of people ---------- */
   function doneCard(got) {
     return h("section", { class: "hm-lead done", "aria-label": "Everyone on today’s list is done" }, [
@@ -176,7 +167,7 @@
     var el = els.queue; el.textContent = "";
     var sl = slots(), loading = S.status === "load" && !S.contacts && !S.saved;
     if (loading) { el.appendChild(h("div", { class: "hm-lead hm-sk", "aria-label": "Loading" }, [h("i"), h("i"), h("i")])); return; }
-    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "People to reach" }), h("span", { class: "tn", text: S.done.length + " of " + Math.max(sl.all.length, S.done.length) + " done" })]));
+    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "People to reach" })]));
     if (!sl.open.length && S.done.length) el.appendChild(doneCard(S.done.length));
     else if (!sl.open.length) el.appendChild(h("section", { class: "hm-lead done" }, [h("h2", { text: S.status === "err" && !S.at ? "No data yet." : "Everyone is up to date." }), h("p", { class: "hm-sub", text: S.status === "err" && !S.at ? "Your list shows up as soon as the connection is back." : "No follow-ups are due today." }), h("div", { class: "hm-acts" }, [h("a", { class: "hm-btn", href: "index.html#today" }, ["Open Clients"])])]));
     var ul = h("ol", { class: "hm-rows", "aria-label": "Today’s people" });
@@ -261,57 +252,11 @@
   /* Calendar events and tasks in one list, in time order, two lines a row. Pillar habits have their own card above it. */
   function renderWork(M) {
     var el = els.workHead; el.textContent = "";
-    var ev = M.connected ? M.events + (M.events === 1 ? " event" : " events") + " · " : "";
-    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Calendar and tasks" }), h("span", { class: "tn", text: ev + M.done + "/" + M.total + " done" }), h("a", { class: "hm-link", href: "tasks.html#today" }, ["Open"])]));
+    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Calendar and tasks" }), h("a", { class: "hm-link", href: "tasks.html#calendar" }, ["Calendar"])]));
     if (!M.connected) el.appendChild(h("a", { class: "hm-more", href: "tasks.html#calendar" }, [h("span", { text: "Connect Apple Calendar to see your events here" }), ico("arrow")]));
     TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 8, skip: "pl", noAdd: true, noLater: true, calHref: "tasks.html#calendar" });
   }
 
-  /* ---------- the side column ---------- */
-  function card(el, title, right, kids, href) {
-    el.textContent = "";
-    var r = href ? h("a", { class: "hm-link", href: href }, [right]) : typeof right === "string" || right == null ? h("span", { text: right || "" }) : right;
-    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: title }), r]));
-    kids.forEach(function (k) { if (k) el.appendChild(k); });
-  }
-  var TEMPS = [["hot", "hot"], ["warm", "warm"], ["cold", "cold"], ["stale", "stale"]];
-  function dots(temps, total) {
-    var per = Math.max(1, Math.ceil(total / 500)), list = [];
-    TEMPS.forEach(function (t) { var k = Math.ceil((temps[t[0]] || 0) / per); for (var i = 0; i < k; i++) list.push(t[0]); });
-    var cols = 25, step = 11, w = cols * step - 4, ht = Math.max(1, Math.ceil(list.length / cols)) * step - 4;
-    var out = '<svg viewBox="0 0 ' + w + " " + ht + '" role="img" aria-label="Due today or late, by temperature: ' + TEMPS.map(function (t) { return (temps[t[0]] || 0) + " " + t[1]; }).join(", ") + '">';
-    list.forEach(function (t, i) { out += '<circle class="d-' + t + '" cx="' + ((i % cols) * step + 3.5) + '" cy="' + (Math.floor(i / cols) * step + 3.5) + '" r="3.5"/>'; });
-    return { svg: out + "</svg>", per: per };
-  }
-  function renderWaiting() {
-    var el = els.waiting; if (!S.temps) { el.hidden = true; return; }
-    el.hidden = false;
-    var d = dots(S.temps, S.dueN);
-    card(el, "Waiting", "due or late", [
-      h("p", { class: "hm-big tn", text: n(S.dueN) }),
-      S.dueN ? h("div", { class: "hm-dots", html: d.svg }) : null,
-      h("ul", { class: "hm-legend" }, TEMPS.map(function (t) { return h("li", {}, [h("i", { class: "d-" + t[0], "aria-hidden": "true" }), n(S.temps[t[0]] || 0) + " " + t[1]]); })),
-      d.per > 1 ? h("p", { class: "hm-fine", text: "Each dot is up to " + d.per + " people." }) : null
-    ]);
-  }
-  function goal(done, total, label) {
-    var kids = [h("p", {}, [h("b", { class: "tn", text: String(done) }), h("span", { text: "of " + total + " " + label })])];
-    if (total > 0 && total <= 60) { var g = h("div", { class: "hm-rings", "aria-hidden": "true" }); for (var i = 0; i < total; i++) g.appendChild(h("i", { class: i < done ? "on" : "" })); kids.push(g); }
-    else kids.push(h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + pct(done, total) + "%" })]));
-    return h("div", { class: "hm-goal" }, kids);
-  }
-  function renderGoals() {
-    var el = els.goals, g = S.goals, s = S.stats; if (!g || !s) { el.hidden = true; return; }
-    el.hidden = false;
-    card(el, String(g.year), h("span", {}, [h("span", { class: "hm-short", text: "goals" }), h("span", { class: "hm-full", text: n(s.reached) + " of " + n(s.contacts) + " reached" })]), [h("div", { class: "hm-goals" }, [goal(g.l, g.lg, "listings"), goal(g.b, g.bg, "buyers")]), h("a", { class: "hm-link", href: "map.html", text: "Open the " + g.year + " MAP ›" })]);
-  }
-  function renderMotion() {
-    var el = els.motion, d = S.deals; if (!d) { el.hidden = true; return; }
-    el.hidden = false;
-    card(el, "In motion", "Open Pipeline", [h("div", { class: "hm-motion" }, [["under", "Under contract"], ["listed", "Listed"], ["consult", "Consults"], ["searching", "searching"]].map(function (x) {
-      return h("a", { href: "index.html#pipeline", "aria-label": d[x[0]] + " " + x[1] }, [h("b", { class: "tn", text: String(d[x[0]]) }), h("span", { text: x[1] })]);
-    }))], "index.html#pipeline");
-  }
   /* Builders: one small summary row written by the Builders page. Home never downloads the directory. */
   function bldView() {
     var b = S.bld; if (!b || typeof b !== "object" || b.v !== 1) return null;
@@ -322,49 +267,29 @@
     else a = { n: 0, l: "Nothing to send", hot: false };
     return { ask: a, deals: +b.newDeals || 0, replies: +b.newReplies || 0 };
   }
-  function lineLink(href, label, value, hot) { return h("li", {}, [h("a", { href: href }, [h("span", { text: label }), h("b", { class: "tn" + (hot ? " hot" : ""), text: value })])]); }
-  function renderDesk(M) {
-    var rows = [], v = bldView();
+  /* Builders only speaks up here when something is waiting. The numbers themselves live on the Builders page. */
+  function renderDesk() {
+    var el = els.desk, v = bldView(), bits = [], go = "overview"; el.textContent = "";
     if (v) {
-      rows.push(lineLink("builders.html#overview", "Builders: " + v.ask.l.toLowerCase(), String(v.ask.n), v.ask.hot));
-      rows.push(lineLink("builders.html#deals", "New builder deals", String(v.deals), v.deals > 0));
-      rows.push(lineLink("builders.html#replies", "Replies to review", String(v.replies), v.replies > 0));
+      if (v.replies) { bits.push(v.replies + (v.replies === 1 ? " reply" : " replies")); go = "replies"; }
+      if (v.deals) { bits.push(v.deals + (v.deals === 1 ? " new deal" : " new deals")); if (go === "overview") go = "deals"; }
+      if (v.ask.hot) { bits.push(v.ask.l.toLowerCase()); go = "overview"; }
     }
-    if (S.stats && typeof S.stats.readyEmail === "number") rows.push(lineLink("index.html#email", "Ready to email", n(S.stats.readyEmail) + (S.stats.readyEmail === 1 ? " person" : " people")));
-    rows.push(lineLink("tasks.html#calendar", "Apple Calendar", !M.connected ? "Connect" : M.events ? M.events + (M.events === 1 ? " event" : " events") + " today" : "On", !M.connected));
-    card(els.desk, "Around the desk", "", [h("ul", { class: "hm-lines" }, rows)]);
-  }
-  function bar(label, text, x, total) { return h("div", { class: "hm-bar" }, [h("p", {}, [h("span", { text: label }), h("b", { class: "tn", text: text })]), h("span", { class: "hm-track", "aria-hidden": "true" }, [h("i", { style: "width:" + pct(x, total) + "%" })])]); }
-  function renderProg() {
-    var el = els.prog; if (!S.stats || !S.goals) { el.hidden = true; return; }
-    el.hidden = false;
-    var s = S.stats, g = S.goals, body = h("div", { class: "hm-pbody" });
-    body.appendChild(bar("Contacts reached at least once", n(s.reached) + " of " + n(s.contacts), s.reached, s.contacts));
-    body.appendChild(bar(g.year + " listings goal", g.l + " of " + g.lg, g.l, g.lg));
-    body.appendChild(bar(g.year + " buyers goal", g.b + " of " + g.bg, g.b, g.bg));
-    if (S.posts.length) body.appendChild(h("p", { class: "hm-fine" }, [h("b", { text: "Posts scheduled: " }), S.posts.map(function (p) { return fdate(p.date) + (p.time ? " " + TD.fmt12(p.time) : "") + " " + p.title; }).join(" · ")]));
-    var sum = h("summary", {}, [h("span", { text: "Progress details" }), ico("go")]);
-    var wasOpen = el.open; el.textContent = ""; el.appendChild(sum); el.appendChild(body); if (wasOpen) el.open = true;
+    el.hidden = !bits.length; if (!bits.length) return;
+    el.appendChild(h("a", { class: "hm-more", href: "builders.html#" + go }, [h("span", { text: "Builders: " + bits.join(", ") }), ico("arrow")]));
   }
 
   function renderAll() {
     raf = 0;
     var M = TALL.model(ctx());
-    renderTop(); renderHero(M); renderWarn(); renderNow(M); renderQueue(); renderWork(M);
-    renderWaiting(); renderGoals(); renderMotion(); TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderDesk(M); renderProg();
+    renderTop(); renderHero(M); renderWarn(); renderQueue(); renderWork(M);
+    TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderDesk();
     if (S.sheetId) renderSheet();
   }
   function schedule() { if (!raf) raf = requestAnimationFrame(renderAll); }
 
-  /* ---------- toast with undo ---------- */
-  function toast(msg, undo) {
-    clearTimeout(toastTimer);
-    els.toast.textContent = ""; els.toast.hidden = false;
-    els.toast.appendChild(h("span", { text: msg }));
-    if (undo) { var b = h("button", { type: "button", text: "Undo" }); b.addEventListener("click", function () { hideToast(); undo(); }); els.toast.appendChild(b); }
-    toastTimer = setTimeout(hideToast, undo ? 7000 : 3500);
-  }
-  function hideToast() { els.toast.hidden = true; els.toast.textContent = ""; }
+  /* One message at a time: every message on this page uses the same box (flow.js). */
+  function toast(msg, undo) { FLOW.toast(msg, undo); }
 
   /* ---------- actions ---------- */
   function findContact(id) { return (S.contacts || []).filter(function (c) { return c.id === id; })[0] || null; }
@@ -427,12 +352,12 @@
   }
   function setClaude(i, v) { var td = edmToday(); return changeMain(function (d) { d.outcomes = d.outcomes || {}; var a = (d.outcomes[td] || [null, null, null]).slice(); a[i] = v; if (a.some(Boolean)) d.outcomes[td] = a; else delete d.outcomes[td]; }); }
   Object.assign(FLOW.api, {
-    tick: function (i, v) { setClaude(i, v ? "done" : null); }, push: function (i) { setClaude(i, "missed"); }, start: function (i) { window.location.href = "tasks.html?start=" + i + "#today"; },
+    tick: function (i, v) { setClaude(i, v ? "done" : null); }, push: function (i) { setClaude(i, "missed"); }, start: function (i) { window.location.href = "tasks.html?start=" + i + "#calendar"; },
     addIdea: function (o) { var x = { id: "l" + Date.now().toString(36), title: o.title, note: "", pil: o.pil || "", ts: new Date().toISOString(), done: false }; changeMain(function (d) { d.later = [x].concat(Array.isArray(d.later) ? d.later : []); }); }
   });
 
   /* ---------- data ---------- */
-  function spin(on) { S.busy = on; var b = document.getElementById("hmRefresh"); if (b) b.classList.toggle("spin", on); }
+  function spin(on) { S.busy = on; }
   function load() {
     if (S.busy || !Store) return;
     spin(true);
@@ -464,7 +389,6 @@
     make("top", "header", { class: "hm-top" });
     make("hero", "div", { class: "hm-hero" });
     make("alert", "div", { class: "hm-alert" });
-    make("now", "section", { class: "hm-plan hm-now", "aria-label": "Happening now", hidden: true });
     els.wish = h("a", { class: "hm-wish", href: "wishes.html" }, [
       h("span", { class: "hm-wi", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8.2 8.2 0 1 1 8.2 18.8z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>' }),
       h("span", { class: "hm-wt" }, [h("b", { text: "New Year wishes" }), h("span", { id: "hmWishSub", text: "English, Punjabi or Hindi, on WhatsApp" })]),
@@ -472,45 +396,29 @@
     make("queue", "section", { class: "hm-queue", id: "hmReach", "aria-label": "Reach out" });
     make("workHead", "div", { class: "hm-workhead" });
     make("today", "section", { class: "tl-card", id: "hmToday", "aria-label": "Today" });
-    make("waiting", "section", { class: "hm-card", "aria-label": "Waiting", hidden: true });
-    make("goals", "section", { class: "hm-card", "aria-label": "Goals", hidden: true });
-    make("motion", "section", { class: "hm-card", "aria-label": "Deals in motion", hidden: true });
     make("pillars", "section", { class: "tl-card", id: "hmPillars", "aria-label": "Five pillars" });
-    make("desk", "section", { class: "hm-card", "aria-label": "Around the desk" });
-    make("prog", "details", { class: "hm-card hm-prog", hidden: true });
+    make("desk", "div", { class: "hm-desk", hidden: true });
 
-    var people = h("div", { class: "hm-people" }, [els.queue]);
-    var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today, h("button", { type: "button", class: "fl-add", "data-fl-new": "" }, [ico("plus"), "Add a task or idea"])])]);
-    var side = h("aside", { class: "hm-side" }, [els.waiting, els.goals, els.motion, els.desk, els.prog]);
-    els.grid = h("div", { class: "hm-grid" }, [mid, people, side]);
-    [els.top, els.hero, els.alert, els.wish, els.now, els.grid].forEach(function (e) { app.appendChild(e); });
+    var people = h("div", { class: "hm-people" }, [els.queue, els.desk]);
+    var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today])]);
+    els.grid = h("div", { class: "hm-grid" }, [mid, people]);
+    [els.top, els.hero, els.alert, els.wish, els.grid].forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });
     els.sheetBody = h("div", { class: "hm-sheetbody" });
     els.sheet.appendChild(h("span", { class: "hm-grab", "aria-hidden": "true" })); els.sheet.appendChild(els.sheetBody);
     els.sheetWrap = h("div", { class: "hm-sheetwrap", hidden: true }, [h("div", { class: "hm-scrim", "data-close": "1" }), els.sheet]);
-    make("toast", "div", { class: "hm-toast", role: "status", hidden: true });
-    document.body.appendChild(els.sheetWrap); document.body.appendChild(els.toast);
+    document.body.appendChild(els.sheetWrap);
   }
-  function setTheme(t) {
-    document.documentElement.setAttribute("data-theme", t);
-    try { localStorage.setItem("cd.theme", t); } catch (e) {}
-    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", t === "light" ? "#F3EEE4" : "#06120D");
-    var b = document.getElementById("hmTheme"); if (b) b.setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode");
-  }
-
   document.addEventListener("click", function (e) {
     var t = e.target; if (!t || !t.closest) return;
     var b;
-    if ((b = t.closest("#hmRefresh"))) { load(); TD.refresh(true); return; }
     if ((b = t.closest("#hmRetry"))) { load(); return; }
-    if ((b = t.closest("#hmTheme"))) { setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"); return; }
     if ((b = t.closest("[data-out]"))) { logOutcome(b.getAttribute("data-id"), b.getAttribute("data-out")); return; }
     if ((b = t.closest("[data-kind]"))) { setKind(b.getAttribute("data-id"), b.getAttribute("data-kind")); return; }
     if ((b = t.closest("[data-done]"))) { TD.toggle(b.getAttribute("data-done"), true); return; }
     if ((b = t.closest("[data-close]"))) { closeSheet(); return; }
     if ((b = t.closest("[data-profile]"))) { toClients("cd.open", b.getAttribute("data-profile")); return; }
-    if ((b = t.closest("[data-newlead]"))) { toClients("cd.new", "1"); return; }
     if ((b = t.closest("[data-copy]"))) { var cp = b.getAttribute("data-copy"); (navigator.clipboard ? navigator.clipboard.writeText(cp) : Promise.reject()).then(function () { toast("Copied"); }, function () { toast("Could not copy"); }); return; }
     if ((b = t.closest("[data-open]"))) { openSheet(b.getAttribute("data-open")); return; }
     /* Call, WhatsApp and Email: the link opens as usual, and the log is ready when you come back. */
@@ -543,7 +451,6 @@
   function toLogin() { try { window.location.replace("index.html?login"); } catch (e) {} }
   build();
   readCache();
-  setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
   renderAll();
   if (!Store || !Store.configured()) { toLogin(); return; }
   Store.getSession().then(function (sess) {

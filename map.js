@@ -41,7 +41,7 @@
     var kids = [];
 
     kids.push(h("header", { class: "mp-top" }, [
-      h("a", { class: "mp-back", href: "home.html", text: "‹ Home" }),
+      h("a", { class: "mp-back", href: "tasks.html#pillars", text: "‹ Pillars" }),
       h("p", { class: "mp-eye", text: "Real estate MAP · entered by Shivam" }),
       h("h1", {}, [String(P.YEAR) + " plan: ", h("span", { text: k(P.GROSS) + " gross." })]),
       h("p", { class: "mp-lede", text: "Two firm sales every month and a new listing every two months. " + k(P.RESIDENTIAL) + " residential plus " + k(P.COMMERCIAL) + " commercial. First goal was " + k(P.FIRST_GOAL) + "." })

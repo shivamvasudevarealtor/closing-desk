@@ -110,8 +110,8 @@ window.ROSSTEPS = (function () {
     [/^Count your contacts/, [
       S("Open Clients › Everyone", 1),
       S("Write down the total number of contacts", 1),
-      S("Filter Has email and write the count", 1),
-      S("Filter Has phone and write the count", 1),
+      S("Tap Filters, tick Has email and write the count", 1),
+      S("Tick Has phone instead and write the count", 1),
       S("Filter by consent and write the count", 1),
       S("Tell Claude the four numbers", 1)]],
     [/^Film 2 Reels in one sitting/, [
@@ -130,7 +130,7 @@ window.ROSSTEPS = (function () {
       S("Open Instagram DMs and reply to unread", 4),
       S("Open Gmail and reply to the newest emails", 4)]],
     [/^Pick this week.s Reel idea/, [
-      S("Open Board › Ideas and pick one idea", 2),
+      S("Open Tasks › Ideas and pick one idea", 2),
       S("Ask the caption-generator skill for the hook", 3),
       S("Write the hook down where you will see it when you film", 1)]],
     [/^Film one Reel in one take/, [
@@ -142,7 +142,7 @@ window.ROSSTEPS = (function () {
       S("Use the builder-inquiry skill to draft the message", 3),
       S("Check the draft, then send it", 2)]],
     [/^5-minute scoreboard/, [
-      S("Open More › Scorecard (or the Dash page)", 1),
+      S("Open Settings › Scorecard", 1),
       S("Read reached, replies and appointments for the week", 2),
       S("Tell Claude the three numbers", 1)]],
     [/^Schedule next Saturday.s 9am Reel/, [

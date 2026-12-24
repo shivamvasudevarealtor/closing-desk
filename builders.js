@@ -43,10 +43,8 @@
     if (sv && S.save === "failed") sv.addEventListener("click", function () { BA.flush(); });
     if (sv) tools.appendChild(sv);
     var rf = h("button", { class: "bl-ib" + (S.status === "loading" || S.status === "refresh" ? " spin" : ""), type: "button", id: "blRefresh", "aria-label": "Refresh", html: U.IC.refresh }); rf.addEventListener("click", function () { BA.load(); });
-    var th = h("button", { class: "bl-ib", type: "button", id: "blTheme", "aria-label": document.documentElement.getAttribute("data-theme") === "light" ? "Switch to dark mode" : "Switch to light mode", html: U.IC.sun });
-    th.addEventListener("click", function () { var t = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"; setTheme(t); th.setAttribute("aria-label", t === "light" ? "Switch to dark mode" : "Switch to light mode"); });
     var st = h("a", { class: "bl-ib more-gear", href: "index.html#more", "aria-label": "App settings", html: U.IC.gear });
-    [rf, th, st].forEach(function (x) { tools.appendChild(x); }); els.top.appendChild(tools);
+    [rf, st].forEach(function (x) { tools.appendChild(x); }); els.top.appendChild(tools);
   }
   function renderSeg() {
     els.seg.textContent = ""; var c = S.dir ? U.counts() : { newDeals: 0, replies: 0 };
@@ -107,34 +105,31 @@
         upcoming: ["Next ask · day " + ask.sendDay, ask.label + " ask is not due yet", ask.ready + " builder" + (ask.ready === 1 ? " is" : "s are") + " ready" + (ask.weak ? ", " + ask.weak + " to confirm" : "") + ". You can send early if you like.", "Review and send", function () { openSend(); }],
         due: ["Due now", ask.label + " ask is due", ask.ready + " builder" + (ask.ready === 1 ? " is" : "s are") + " ready" + (ask.weak ? ", " + ask.weak + " need you to confirm the email source first" : "") + (ask.daysLate > 0 ? " · " + U.plural(ask.daysLate, "day") + " past day " + ask.sendDay : "") + ". Check the list, then tap send.", "Review and send", function () { openSend(); }],
         inprogress: ["In progress", sent + " of " + total + " sent", (ask.run.queued ? ask.run.queued + " still waiting. " : "") + (ask.ready ? ask.ready + " more ready to send." : "Open the list to continue."), "Continue", function () { openSend(); }],
-        done: ["Done for " + ask.label, sent + " sent", replied ? replied + " replied so far." : "No replies yet. Check for replies in a day or two.", "Check replies", function () { doCheck(); }]
+        done: ["Done for " + ask.label, sent + " sent", replied ? replied + " replied so far." : "No replies yet. Check in a day or two.", "See replies", function () { U.go("replies"); }]
       }[ask.state];
       var hero = h("section", { class: "bl-hero", "aria-label": "Monthly ask" }, [
         h("span", { class: "bl-eye" }, [h("i"), cfg[0]]), h("h2", { text: cfg[1] }), h("p", { text: cfg[2] }),
         ask.state === "done" || ask.state === "inprogress" ? h("div", { class: "bl-bar", role: "progressbar", "aria-valuenow": String(pct), "aria-valuemin": "0", "aria-valuemax": "100", "aria-label": "Sent" }, [h("i", { style: "width:" + Math.max(pct, sent ? 3 : 0) + "%" })]) : null,
-        h("div", { class: "bl-stats" }, [["Ready", ask.ready], ["Sent", sent], ["Replied", replied], ["Need a look", r.uncertain + r.fail + (U.problems().length)]].map(function (x) { return h("div", { class: "bl-st" }, [h("b", { class: "tn", text: String(x[1]) }), h("span", { text: x[0] })]); })),
-        h("div", { class: "bl-row" }, [U.btn(cfg[3], "pri", cfg[4], ask.state === "done" ? "mail" : "send"), ask.state !== "done" && ask.state !== "empty" ? U.btn("Check replies", "", function () { doCheck(); }) : U.btn("Review the list", "", function () { openSend(); })])
+        h("div", { class: "bl-stats" }, [["Ready", ask.ready], ["Sent", sent], ["Replied", replied], ["Not delivered", r.uncertain + r.fail]].map(function (x) { return h("div", { class: "bl-st" }, [h("b", { class: "tn", text: String(x[1]) }), h("span", { text: x[0] })]); })),
+        h("div", { class: "bl-row" }, [U.btn(cfg[3], "pri", cfg[4], ask.state === "done" ? "mail" : "send"), ask.state === "done" ? U.btn("Review the list", "", function () { openSend(); }) : null])
       ]);
       el.appendChild(hero);
-      /* tiles */
-      var c = U.counts(), t = B.todayIso(), ending = S.deals.deals.filter(function (d) { return d.validUntil && d.validUntil >= t && B.daysBetween(t, d.validUntil) <= 14 && ["new", "reviewed", "active"].indexOf(d.state) >= 0; }).length, stale = BA.staleDeals().length;
+      /* tiles: only what needs fixing. New deals and replies are counted on their own tabs. */
+      var t = B.todayIso(), stale = BA.staleDeals().length;
       var tiles = [
-        ["New deals", c.newDeals, c.newDeals ? "gold" : "", function () { U.go("deals", { state: "new" }); }],
-        ["Replies to review", c.replies, c.replies ? "gold" : "", function () { U.go("replies", { f: "review" }); }],
-        ["Offers ending in 14 days", ending, ending ? "warm" : "", function () { U.go("deals", { state: "open", endingDays: "14" }); }],
         ["Builders with no email", U.noEmail().length, U.noEmail().length ? "warm" : "ok", function () { U.go("directory", { health: "noemail" }); }],
         ["Emails to confirm", U.unconfirmed().length, U.unconfirmed().length ? "warm" : "ok", function () { U.go("directory", { health: "warn" }); }],
         ["Addresses that will not work", U.problems().length, U.problems().length ? "hot" : "ok", function () { U.go("directory", { health: "bad" }); }]
-      ];
+      ].filter(function (x) { return x[1] > 0; });
       var g = h("div", { class: "bl-grid" }); g.style.gridTemplateColumns = "repeat(auto-fit, minmax(160px, 1fr))";
       tiles.forEach(function (x) { var b = h("button", { type: "button", class: "bl-tile " + x[2] }, [h("b", { class: "tn", text: String(x[1]) }), h("span", { text: x[0] })]); b.addEventListener("click", x[3]); g.appendChild(b); });
-      el.appendChild(g);
+      if (tiles.length) el.appendChild(g);
       if (stale) el.appendChild(h("div", { class: "bl-warn info" }, [h("span", { text: U.plural(stale, "deal") + " not mentioned by the builder for 45+ days. Ask if still available at the next monthly email." }), U.btn("See them", "sm", function () { U.go("deals", { state: "open", sort: "new" }); })]));
       /* Gmail */
       var Mail = window.CDMail, conn = Mail.token(), can = Mail.canRead();
       var gm = h("section", { class: "bl-card" }, [h("h3", { text: "Gmail" }),
-        h("p", { class: "bl-sub", text: conn ? "Connected as " + Mail.email() + (can ? " · can read replies" : " · send only") + ". It stays connected until you close this page." : "Not connected. Connect once per visit to send the monthly ask or check replies." + (S.mail.clientId ? "" : " Add your Google client ID in Settings, Email first.") }),
-        h("div", { class: "bl-row" }, [conn ? U.btn("Check replies", "pri", function () { doCheck(); }, "refresh") : U.btn("Connect Gmail", "pri", function () { doConnect(); }, "mail"), U.btn("Paste a reply", "", function () { U.pasteSheet(); }, "plus"), conn ? U.btn("Disconnect", "sm", function () { BA.disconnect(); }) : null])]);
+        h("p", { class: "bl-sub", text: conn ? "Connected as " + Mail.email() + (can ? " · can read replies" : " · send only") + ". It stays connected until you close this page." : "Not connected. Connect once per visit to send the monthly ask or check replies." + (S.mail.clientId ? "" : " Add your Google client ID in Email settings first.") }),
+        h("div", { class: "bl-row" }, [conn ? U.btn("Disconnect", "sm", function () { BA.disconnect(); }) : U.btn("Connect Gmail", "pri", function () { doConnect(); }, "mail")])]);
       el.appendChild(gm);
       /* ending soon */
       var soon = S.deals.deals.filter(function (d) { return d.validUntil && d.validUntil >= t && B.daysBetween(t, d.validUntil) <= 21 && ["new", "reviewed", "active"].indexOf(d.state) >= 0; }).sort(function (a, b) { return a.validUntil.localeCompare(b.validUntil); }).slice(0, 4);
@@ -145,7 +140,7 @@
       }
       /* how it works, for first-time use */
       if (!S.deals.replies.length && !Object.keys(S.dir.runs).length) el.appendChild(h("section", { class: "bl-card" }, [h("h3", { text: "How it works" }), h("ol", { class: "bl-sub", style: "margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px" }, [
-        h("li", { text: "Once a month the ask shows as due. Review the list and tap Send." }), h("li", { text: "Builders reply to your Gmail like normal. Tap Check replies." }), h("li", { text: "Each reply becomes separate fields (community, price, possession and more). Review, then filter in Deals." }), h("li", { text: "Pick a deal and make a one-page PDF to send to a client." })])]));
+        h("li", { text: "Once a month the ask shows as due. Review the list and tap Send." }), h("li", { text: "Builders reply to your Gmail like normal. Open Replies and tap Check Gmail." }), h("li", { text: "Each reply becomes separate fields (community, price, possession and more). Review, then filter in Deals." }), h("li", { text: "Pick a deal and make a one-page PDF to send to a client." })])]));
     }
   };
   function toastCheck(c) { U.toast(c.note || ("Checked " + U.plural(c.threads, "conversation") + ": " + U.plural(c.newReplies, "new reply", "new replies") + ", " + U.plural(c.newDeals, "deal") + (c.bounces ? ", " + U.plural(c.bounces, "bounce") : "") + (c.stops ? ", " + U.plural(c.stops, "opt-out") : "") + ".")); }
@@ -362,7 +357,7 @@
       }
       if (!sel) { sel = {}; batch.ready.forEach(function (x) { sel[x.contact.id] = !x.weak; }); }
       body.appendChild(h("p", { class: "bl-sub", text: "Nothing is sent until you tap Send below. Review who gets it. Each email goes one at a time, with a short random pause." }));
-      if (pre.length) body.appendChild(h("div", { class: "bl-warn bad" }, [h("b", { text: "Fix before sending" }), h("ul", {}, pre.map(function (p) { return h("li", { text: p }); })), h("a", { class: "bl-btn sm", href: "index.html#more", text: "Open Email settings" })]));
+      if (pre.length) body.appendChild(h("div", { class: "bl-warn bad" }, [h("b", { text: "Fix before sending" }), h("ul", {}, pre.map(function (p) { return h("li", { text: p }); })), h("a", { class: "bl-btn sm", href: "index.html#email", text: "Open Email settings" })]));
       var conn = !!Mail.token();
       if (!conn) body.appendChild(h("div", { class: "bl-warn info" }, [h("span", { text: "Connect Gmail first. Google will ask to send email as you, and to read replies so they can be sorted for you." }), U.btn("Connect Gmail", "sm pri", function () { doConnect(); }, "mail")]));
       else body.appendChild(h("div", { class: "bl-line" }, [U.chip("Gmail: " + Mail.email(), S.wrongAccount ? "bad" : "ok"), Mail.canRead() ? U.chip("Can read replies", "ok") : U.chip("Send only", "warn")]));

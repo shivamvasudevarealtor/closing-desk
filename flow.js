@@ -1,11 +1,11 @@
 /* Flow: one path for everything you write down. Idea -> plan (when, where, first small step) -> Today -> done.
-   Draws the four Tasks tabs (Today, Calendar, Ideas, Pillars) and the one box used to add, plan, move and change anything.
+   Draws the three Tasks tabs (Calendar, Ideas, Pillars; today itself is on Home) and the one box used to add, plan, move and change anything.
    Why a plan has a time and a place: "When it is 9:00 at my desk, I will..." is an if-then plan (implementation intention),
    the best-supported way to turn a written goal into something done. An idea with a plan also stops nagging you.
    Saves only through TDAY (your tasks) and the page's own FLOW.api (ideas, notes and Claude's tasks). */
 window.FLOW = (function () {
   "use strict";
-  var TD = window.TDAY, TL = window.TALL, PD = window.PIL_DATA, api = {}, S = { day: "", month: "", idea: null, kind: "all", all: false, done: false, planned: false, doneI: false, goals: null }, cap = "";
+  var TD = window.TDAY, TL = window.TALL, PD = window.PIL_DATA, api = {}, S = { day: "", month: "", idea: null, kind: "all", all: false, done: false, planned: false, doneI: false }, cap = "";
   try { cap = localStorage.getItem("ros3:draft") || ""; } catch (e) {}
   function setCap(v) { cap = v; try { if (v) localStorage.setItem("ros3:draft", v); else localStorage.removeItem("ros3:draft"); } catch (e) {} }
   var WHERE = ["At my desk", "On the phone", "In the car", "At home"], TIMES = [["", "Any time"], ["09:00", "9 AM"], ["12:00", "Noon"], ["15:00", "3 PM"], ["18:00", "6 PM"]];
@@ -53,55 +53,7 @@ window.FLOW = (function () {
   }
   function list(items, make, cls) { var ul = h("ul", { class: "tl-list" + (cls ? " " + cls : "") }); items.forEach(function (x) { ul.appendChild(make(x)); }); return ul; }
 
-  /* ---------- Today ---------- */
-  /* One thing to look at first. Now, then a time that has come, then the next hour, then the oldest open task. */
-  function nextUp(M) {
-    var open = M.list.filter(function (x) { return !x.done && x.src !== "pl"; }), f;
-    if ((f = open.filter(function (x) { return x.src === "cal" && x.now; })[0])) return { it: f, eye: "Happening now" };
-    if ((f = open.filter(function (x) { return x.src === "me" && x.min != null && x.min <= M.nm; })[0])) return { it: f, eye: "It is time for this" };
-    if ((f = open.filter(function (x) { return x.min != null && x.min > M.nm && x.min - M.nm <= 60; })[0])) return { it: f, eye: "Next, in " + (f.min - M.nm) + " min" };
-    if ((f = open.filter(function (x) { return x.src !== "cal" && x.min == null; })[0])) return { it: f, eye: f.late ? "Waiting longest" : "Do this next" };
-    if ((f = open.filter(function (x) { return x.min != null && x.min > M.nm; })[0])) return { it: f, eye: "Next" };
-    return null;
-  }
-  function drawToday(root, M) {
-    root.textContent = "";
-    var L = M.list.filter(function (x) { return x.src !== "pl"; }), open = L.filter(function (x) { return !x.done; }), clock = open.filter(function (x) { return x.min != null; }), any = open.filter(function (x) { return x.min == null; }), done = L.filter(function (x) { return x.done; });
-    root.appendChild(h("header", { class: "fl-top" }, [h("div", {}, [h("h1", { text: "Today" }), h("p", { text: TD.dateLabel(M.td, { weekday: "long", month: "long", day: "numeric" }) })]),
-      h("div", { class: "fl-prog", role: "img", "aria-label": M.done + " of " + M.total + " tasks done" }, [h("b", { class: "tn", text: M.done + "/" + M.total }), h("span", { text: "tasks done" }), h("span", { class: "fl-bar" }, [h("i", { style: "width:" + (M.total ? Math.round(M.done * 100 / M.total) : 0) + "%" })])])]));
-    var N = nextUp(M), main = h("div", { class: "fl-main" }), side = h("div", { class: "fl-side" });
-    if (N) {
-      var it = N.it, isMine = it.src === "me", hero = function (x) { return x !== it; };
-      if (it.src !== "cal") { clock = clock.filter(hero); any = any.filter(hero); } /* it is already at the top */
-      var step = it.subs && it.subs.filter(function (s) { return !s.done; })[0], acts = h("div", { class: "fl-acts" });
-      if (it.src === "me") { acts.appendChild(btn("fl-btn gold", { "data-fl-done": it.id }, [ic("check"), "Done"])); acts.appendChild(btn("fl-btn", { "data-fl-edit": it.id }, ["Move"])); }
-      if (it.src === "cl") { acts.appendChild(btn("fl-btn gold", { "data-fl-start": String(it.i) }, ["Start"])); acts.appendChild(btn("fl-btn", { "data-fl-cdone": String(it.i) }, ["Done"])); acts.appendChild(btn("fl-btn", { "data-fl-push": String(it.i) }, ["Not today"])); }
-      main.appendChild(card("fl-next", [h("p", { class: "fl-eye", text: N.eye }), h("h2", { text: it.title }), h("p", { class: "fl-cue", text: [it.text, it.where || it.loc, it.late ? "Since " + dayName(it.carried) : ""].filter(Boolean).join(" · ") }),
-        isMine && it.subs.length ? list(it.subs, function (s) { return TL.subRow(s, it, "n"); }, "fl-hl") : step ? h("p", { class: "fl-step" }, [h("b", { text: "First small step: " }), step.title]) : null, it.src === "cal" ? null : acts]));
-    }
-    if (clock.length) main.appendChild(card("", [head("On the clock", clock.length), list(clock, function (x) { return TL.row(x, {}); })]));
-    if (any.length) main.appendChild(card("", [head("Any time today", any.length), list(any, function (x) { return TL.row(x, {}); })]));
-    if (!open.length) main.appendChild(card("fl-empty", [h("h2", { text: M.total ? "That is the day done." : "Nothing planned for today." }), h("p", { text: M.total ? many(M.done, "task") + " finished. Rest, or bring one idea forward." : "Pick one idea and give it a time." }), h("div", { class: "fl-acts" }, [h("a", { class: "fl-btn", href: "#ideas" }, ["Look at ideas"])])]));
-    main.appendChild(btn("fl-add", { "data-fl-new": M.td }, [ic("plus"), "Add a task or idea"]));
-    if (done.length) main.appendChild(card("fl-fold", [fold("done", "Done", done.length), S.done ? list(done, function (x) { return TL.row(x, {}); }) : null]));
-    if (M.pil) side.appendChild(habitCard(M));
-    side.appendChild(weekCard(M.td));
-    root.appendChild(h("div", { class: "fl-grid" }, [main, side]));
-  }
   function fold(key, label, n) { return btn("fl-foldb", { "data-fl-fold": key, "aria-expanded": S[key] ? "true" : "false" }, [h("span", { text: label }), h("span", { class: "fl-n tn", text: String(n) }), ic("go")]); }
-  /* Habits by pillar: the next one in each is ready to tick. */
-  function habitCard(M) {
-    return card("fl-habits", [head("Small habits", M.pil.done + "/" + M.pil.total, h("a", { class: "fl-link", href: "#pillars", text: "Five pillars" })), TL.habitRows(M, "f")]);
-  }
-  function weekCard(td) {
-    var ul = h("ul", { class: "fl-week" });
-    for (var i = 1; i <= 7; i++) (function (d) {
-      var a = dayItems(d), first = a[0];
-      ul.appendChild(h("li", {}, [btn("", { "data-fl-day": d, "aria-label": longDay(d) + ", " + many(a.length, "thing") }, [h("b", { text: TD.dateLabel(d, { weekday: "short" }) }), h("span", { class: "tn", text: TD.dateLabel(d, { day: "numeric" }) }), h("span", { class: "fl-wt" + (first ? "" : " none"), text: first ? first.title : "Free" }), a.length > 1 ? h("span", { class: "fl-n tn", text: "+" + (a.length - 1) }) : null])]));
-    })(addDays(td, i));
-    return card("", [head("Next 7 days", null, h("a", { class: "fl-link", href: "#calendar", text: "Calendar" })), ul]);
-  }
-
   /* ---------- Calendar ---------- */
   function drawCal(root) {
     root.textContent = "";
@@ -121,7 +73,7 @@ window.FLOW = (function () {
     root.appendChild(h("div", { class: "fl-grid mon" }, [
       h("div", { class: "fl-main" }, [card("", [h("div", { class: "fl-mh" }, [btn("fl-ib", { "data-fl-mon": "-1", "aria-label": "Previous month" }, [ic("back")]), h("h2", { text: TD.dateLabel(first, { month: "long", year: "numeric" }) }), btn("fl-ib", { "data-fl-mon": "1", "aria-label": "Next month" }, [ic("go")]), sel !== td || mon !== td.slice(0, 7) ? btn("fl-link", { "data-fl-day": td }, ["Today"]) : null]), grid,
         h("p", { class: "fl-key" }, [h("i", { class: "ev" }), "Event", h("i", { class: "me" }), "Task", h("i", { class: "post" }), "Post"])])]),
-      h("div", { class: "fl-side" }, [card("", [head(longDay(sel), items.length), items.length ? list(items, dayRow) : h("p", { class: "fl-note", text: sel < td ? "Nothing was saved for this day." : "Nothing yet. A free day is a good place for one idea." }), sel < td ? null : btn("fl-add in", { "data-fl-new": sel }, [ic("plus"), "Add to " + (sel === td ? "today" : dayName(sel))])]),
+      h("div", { class: "fl-side" }, [card("", [head(longDay(sel), items.length, sel < td ? null : btn("fl-ib gold", { "data-fl-new": sel, "aria-label": "Add to " + (sel === td ? "today" : dayName(sel)) }, [ic("plus")])), items.length ? list(items, dayRow) : h("p", { class: "fl-note", text: sel < td ? "Nothing was saved for this day." : "Nothing yet. A free day is a good place for one idea." })]),
         CM.connected ? h("details", { class: "fl-conn", "data-tday": "1" }, [h("summary", { text: CM.calState === "err" ? "Apple Calendar needs a look" : "Apple Calendar is connected" }), TD.calCard(CM)]) : h("div", { "data-tday": "1" }, [TD.calCard(CM)])])]));
   }
 
@@ -173,8 +125,8 @@ window.FLOW = (function () {
     root.textContent = "";
     if (!PD || !M.pil) return;
     var td = M.td, own = TD.own(), id = ideas(), flags = TD.flags(), mp = window.MAP27;
-    root.appendChild(h("header", { class: "fl-top" }, [h("div", {}, [h("h1", { text: "Five pillars" }), h("p", { text: "Your goal, and the next step in each part of it" })]), h("div", { class: "fl-prog" }, [h("b", { class: "tn", text: M.pil.done + "/" + M.pil.total }), h("span", { text: "habits" }), h("span", { class: "fl-bar" }, [h("i", { style: "width:" + Math.round(M.pil.done * 100 / M.pil.total) + "%" })])])]));
-    if (mp && S.goals) root.appendChild(h("a", { class: "tl-card fl-card fl-goal", href: "map.html" }, [h("b", { text: mp.YEAR + " goal" }), h("span", {}, [h("b", { class: "tn", text: S.goals.l + " of " + S.goals.lg }), " listings"]), h("span", {}, [h("b", { class: "tn", text: S.goals.b + " of " + S.goals.bg }), " buyers"]), ic("go")]));
+    root.appendChild(h("header", { class: "fl-top" }, [h("div", {}, [h("h1", { text: "Five pillars" }), h("p", { text: "Your goal, and the next step in each part of it" })])]));
+    if (mp) root.appendChild(h("a", { class: "tl-card fl-card fl-goal", href: "map.html" }, [h("b", { text: mp.YEAR + " MAP" }), h("span", { text: "The yearly plan and the numbers" }), ic("go")]));
     root.appendChild(h("div", { class: "fl-pils" }, PD.pillars.map(function (p) {
       var g = M.pil.groups.filter(function (x) { return x.id === p.id; })[0], key = "pil:" + p.id, on = TL.isOpen(key), wait = p.id === "lic" && !M.licOk;
       var tasks = own.filter(function (t) { return !t.done && TL.pilOf(t) === p.id; }).sort(function (a, b) { return (a.date + (a.time || "99")) < (b.date + (b.time || "99")) ? -1 : 1; }), wants = id.filter(function (i) { return i.state === "open" && i.pil === p.id; }), nx = tasks[0], kept = TL.heldOn("n:" + p.id), cl = M.list.filter(function (x) { return x.src === "cl" && !x.done && x.pil === p.id; });
@@ -241,7 +193,7 @@ window.FLOW = (function () {
     if (B.id) { TD.update(B.id, x); if (B.first.trim()) TD.addSub(B.id, B.first); close(); toast("Saved: " + day + (x.time ? ", " + TD.fmt12(x.time) : "") + "."); return; }
     if (!B.date) { if (api.addIdea) api.addIdea({ title: t, pil: B.pil }); close(); toast("Kept with your ideas."); return; }
     x.idea = B.idea; x.steps = [B.first.trim()].concat(B.steps || []); var id = TD.add(t, x.time, x.date, x); close();
-    toast((day === "Today" || day === "Tomorrow" ? day : "Planned for " + day) + (x.time ? ", " + TD.fmt12(x.time) : "") + ".", function () { TD.remove(id); });
+    toast((day === "Today" || day === "Tomorrow" ? "Added to " + day.toLowerCase() : "Planned for " + day) + (x.time ? ", " + TD.fmt12(x.time) : "") + ".", function () { TD.remove(id); });
   }
   function backToIdeas() { var b = B; TD.remove(b.id); if (!b.idea && api.addIdea) api.addIdea({ title: b.title.trim() || "Idea", pil: b.pil }); close(); toast("Back with your ideas."); }
   function drop(id) { var t = TD.own().filter(function (x) { return x.id === id; })[0]; TD.remove(id); close(); toast("Removed" + (t ? ": " + t.title.slice(0, 40) : ""), function () { TD.restore(id); }); }
@@ -270,13 +222,11 @@ window.FLOW = (function () {
       else { var v = b.getAttribute("data-v"); B[a] = a === "where" && B[a] === v ? "" : v; if (a === "pil") B.set = true; paint(); }
       return;
     }
-    if (!(b = t.closest("[data-fl-new],[data-fl-edit],[data-fl-done],[data-fl-start],[data-fl-cdone],[data-fl-push],[data-fl-fold],[data-fl-day],[data-fl-mon],[data-fl-idea],[data-fl-plan],[data-fl-kind],[data-fl-ask],[data-fl-capplan]"))) return;
+    if (!(b = t.closest("[data-fl-new],[data-fl-edit],[data-fl-start],[data-fl-push],[data-fl-fold],[data-fl-day],[data-fl-mon],[data-fl-idea],[data-fl-plan],[data-fl-kind],[data-fl-ask],[data-fl-capplan]"))) return;
     var g = function (k) { return b.getAttribute("data-fl-" + k); };
     if (b.hasAttribute("data-fl-new")) open({ date: g("new") || "", pil: b.getAttribute("data-pil") || "" });
     else if (g("edit")) open({ id: g("edit") });
-    else if (g("done")) { var id = g("done"); TD.toggle(id, true); toast("Done. Nice work.", function () { TD.toggle(id, false); }); }
     else if (g("start")) { if (api.start) api.start(+g("start")); }
-    else if (g("cdone")) { var n = +g("cdone"); api.tick(n, true); toast("Done. Nice work.", function () { api.tick(n, false); }); }
     else if (g("push")) { if (api.push) { var pn = +g("push"); api.push(pn); toast("Moved to another day.", function () { api.tick(pn, false); }); } }
     else if (g("fold")) { S[g("fold")] = !S[g("fold")]; TL.repaint(); }
     else if (g("day")) { S.day = g("day"); S.month = ""; if (location.hash !== "#calendar") location.hash = "#calendar"; else { TL.repaint(); if (b.closest(".fl-month") && window.innerWidth < 1024) setTimeout(function () { var s = document.querySelector(".fl-grid.mon .fl-side"); if (s && s.getBoundingClientRect().top > window.innerHeight - 220) s.scrollIntoView({ behavior: "smooth", block: "center" }); }, 60); } }
@@ -289,6 +239,7 @@ window.FLOW = (function () {
       if (b.hasAttribute("data-fl-ask")) { api.askClaude(take()); toast("Sent to Claude."); } else open({ title: take().slice(0, 200), date: addDays(TD.todayStr(), 1) });
     }
   });
+  window.addEventListener("hashchange", close); /* going back or to another tab puts the box away */
   document.addEventListener("input", function (e) { var t = e.target; if (!t) return; if (t.id === "flCap") { setCap(t.value); grow(t); } else if (B && t.id === "flT") { B.title = t.value; paint(); } else if (B && t.id === "flF") B.first = t.value; });
   document.addEventListener("change", function (e) {
     var t = e.target; if (!t || !t.matches) return;
@@ -308,7 +259,7 @@ window.FLOW = (function () {
     if (e.shiftKey && c === f) { e.preventDefault(); l.focus(); } else if (!e.shiftKey && c === l) { e.preventDefault(); f.focus(); }
   });
 
-  TL.kinds.fday = drawToday; TL.kinds.fcal = drawCal; TL.kinds.fideas = drawIdeas; TL.kinds.fpil = drawPillars;
+  TL.kinds.fcal = drawCal; TL.kinds.fideas = drawIdeas; TL.kinds.fpil = drawPillars;
   TL.addSig(function () { var c = TD.calState(); return [S, c.state, c.msg, c.at, TD.confirmOff(), api.sig ? api.sig() : 0, S.day ? TD.eventsOn(S.day) : 0, TD._events()]; });
-  return { api: api, open: open, toast: toast, state: S, setGoals: function (g) { S.goals = g; TL.repaint(); }, typing: function () { return !!(B || (document.activeElement && document.activeElement.id === "flCap")); } };
+  return { api: api, open: open, toast: toast, state: S, typing: function () { return !!(B || (document.activeElement && document.activeElement.id === "flCap")); } };
 })();

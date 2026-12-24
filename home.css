@@ -67,7 +67,8 @@ body.pg-home main.hm { display: flex; flex-direction: column; margin: 0 auto; ma
 .hm-ib .ic-moon { display: none; }
 html[data-theme="light"] .hm-ib .ic-moon { display: block; }
 html[data-theme="light"] .hm-ib .ic-sun { display: none; }
-.hm .hm-new { display: none; }
+body[class] .hm-ib.add { width: 40px; height: 40px; margin-right: 4px; background: var(--accent); color: var(--accent-ink); }
+.hm-desk:not([hidden]) { margin-top: 2px; border-top: 1px solid var(--line); }
 
 .hm-hero { display: flex; flex-direction: column; gap: 14px; padding: 10px 6px 18px; }
 .hm-saylbl { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
@@ -144,12 +145,6 @@ html[data-theme="light"] .hm-ib .ic-sun { display: none; }
 .hm-mid { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .hm-people, .hm-work { min-width: 0; padding: 18px 10px 10px; border-radius: 28px; background: var(--surf); box-shadow: var(--shadow); }
 .hm-work { display: flex; flex-direction: column; gap: 10px; }
-.hm-side { display: grid; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); gap: 12px 10px; align-content: start; min-width: 0; }
-.hm-side > * { grid-column: 1 / -1; min-width: 0; }
-.hm-side > [aria-label="Goals"] { grid-column: 1; }
-.hm-side > [aria-label="Deals in motion"] { grid-column: 2; }
-.hm-side > [aria-label="Goals"], .hm-side > [aria-label="Deals in motion"] { padding: 18px 16px; }
-@media (max-width: 359px) { .hm-side > [aria-label="Goals"], .hm-side > [aria-label="Deals in motion"] { grid-column: 1 / -1; } }
 
 /* ---------------------------------------------------------------- cards */
 .hm-card { display: flex; flex-direction: column; gap: 12px; padding: 20px; border-radius: 30px; background: var(--surf); box-shadow: var(--shadow); }
@@ -168,7 +163,6 @@ html[data-theme="light"] .d-cold { fill: #6C8CBC; background: #6C8CBC; } html[da
 .hm-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--muted); }
 .hm-legend li { display: flex; align-items: center; gap: 6px; }
 .hm-legend i { width: 7px; height: 7px; border-radius: 50%; }
-.hm-goals { display: flex; flex-direction: column; gap: 14px; }
 .hm-goal { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .hm-goal p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px; }
 .hm-goal b { font-family: var(--disp); font-weight: 200; font-size: 28px; line-height: 1; }
@@ -176,16 +170,6 @@ html[data-theme="light"] .d-cold { fill: #6C8CBC; background: #6C8CBC; } html[da
 .hm-rings { display: grid; grid-template-columns: repeat(10, 9px); gap: 4px; }
 .hm-rings i { width: 9px; height: 9px; border-radius: 50%; background: var(--goal); }
 .hm-rings i.on { background: var(--accent); }
-.hm-motion { display: flex; flex-direction: column; }
-.hm-motion a { display: flex; align-items: center; justify-content: space-between; flex-direction: row-reverse; gap: 8px; min-height: 44px; }
-.hm-motion b { font-family: var(--disp); font-weight: 300; font-size: 18px; }
-.hm-motion span { font-size: 14px; color: var(--muted); }
-.hm-motion a[href]:nth-child(4) { order: -1; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; margin-bottom: 6px; }
-.hm-motion a:nth-child(4) b { font-weight: 200; font-size: 44px; line-height: 1; color: var(--accent); }
-.hm-motion a:nth-child(4) span { font-size: 12px; }
-.hm-motion a:nth-child(4) span::before { content: "Buyers "; }
-.hm-motion a:nth-child(4) span { text-transform: lowercase; }
-.hm-motion a:nth-child(4) span::first-letter { text-transform: uppercase; }
 .hm-lines li a { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
 .hm-lines span { font-size: 14px; color: var(--muted); }
 .hm-lines b { font-family: var(--disp); font-weight: 300; font-size: 17px; text-align: right; }
@@ -311,15 +295,9 @@ body.pg-home .tabs .more-link { display: none; }
   body.pg-home main.hm { max-width: 920px; padding-inline: 32px; padding-top: calc(26px + env(safe-area-inset-top, 0px)); }
   .hm-top { align-items: flex-start; }
   .hm-tools { margin-right: 0; gap: 4px; }
-  .hm .hm-new { display: inline-flex; min-height: 44px; margin-left: 8px; }
   .hm-affirm { font-size: 20px; }
   .hm-hero { padding-block: 6px 22px; }
   .hm-meters { gap: 28px; }
-  .hm-grid { display: grid; grid-template-columns: minmax(0,1fr) 300px; grid-template-areas: "mid side" "people side"; grid-template-rows: auto 1fr; column-gap: 24px; row-gap: 14px; align-items: start; }
-  .hm-people { grid-area: people; min-width: 0; }
-  .hm-mid { grid-area: mid; }
-  .hm-side { grid-area: side; display: flex; flex-direction: column; padding-top: 0; }
-  .hm-side > [aria-label="Goals"], .hm-side > [aria-label="Deals in motion"] { padding: 20px; }
   .hm-full { display: inline; }
   .hm-short { display: none; }
   .hm-grab { display: none; }
@@ -361,18 +339,10 @@ body.pg-home .tabs .more-link { display: none; }
   .hm-alert { grid-column: 1 / -1; grid-row: 3; padding-top: 22px; }
   .hm-wish { grid-column: 1 / -1; grid-row: 4; margin-top: 20px; }
   .hm-now { grid-column: 1 / -1; grid-row: 5; }
-  .hm-grid { grid-column: 1 / -1; grid-row: 6; grid-template-columns: minmax(280px,.92fr) minmax(0,1.7fr) minmax(280px,.98fr); grid-template-areas: "people mid side"; grid-template-rows: auto; column-gap: 14px; }
+  .hm-grid { grid-column: 1 / -1; grid-row: 6; display: grid; grid-template-columns: minmax(0,1.7fr) minmax(320px,1fr); column-gap: 14px; align-items: start; }
 
   .hm-people { position: sticky; top: 18px; }
 
-  .hm-side { gap: 12px; }
-  .hm-goals { flex-direction: row; flex-wrap: wrap; gap: 18px 26px; }
-  .hm-motion { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; }
-  .hm-motion a, .hm-motion a[href]:nth-child(4) { order: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 4px; margin: 0; }
-  .hm-motion b, .hm-motion a:nth-child(4) b { font-weight: 200; font-size: 26px; line-height: 1; }
-  .hm-motion span, .hm-motion a:nth-child(4) span { font-size: 11.5px; line-height: 1.25; text-transform: none; }
-  .hm-motion a:nth-child(4) span::before { content: none; }
-  .hm-motion span::first-letter { text-transform: uppercase; }
 }
 
 @media (max-width: 380px) {

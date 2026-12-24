@@ -297,7 +297,6 @@
     panel("__mailset", "Email settings",
       '<div class="stack">' +
       '<div class="sec-lbl">Google connection</div><label>Google Client ID<input class="field" id="msClient" autocomplete="off" spellcheck="false" placeholder="123456-abc.apps.googleusercontent.com" value="' + esc(c.clientId) + '"></label><div class="note">Not a secret. You create it once in Google Cloud (steps are in the README).</div>' +
-      '<div id="msGm"></div>' +
       '<div class="sec-lbl">Who the email is from (required by law)</div>' +
       '<div class="two"><label>Your name<input class="field" id="msName" autocomplete="off" value="' + esc(c.senderName) + '"></label><label>Phone (optional)<input class="field" id="msPhone" inputmode="tel" value="' + esc(c.phone) + '"></label></div>' +
       '<label>Brokerage line<input class="field" id="msBrand" value="' + esc(c.brokerage) + '"></label><div class="note">Check with your brokerage that this wording is how your advertising must show your name and brokerage.</div>' +
@@ -316,7 +315,6 @@
   }
   function refreshChecks() {
     var c = mcfg();
-    var gm = $("#msGm"); if (gm) gm.innerHTML = Mail.token() ? '<div class="row"><span class="pill cold">Connected</span><span>' + esc(Mail.email()) + '</span><button class="btn small" type="button" data-act="mail-disconnect">Disconnect</button></div>' : '<button class="btn primary" type="button" data-act="mail-connect">Connect Gmail</button>';
     var lim = $("#msLimits"); if (lim) lim.textContent = "Gmail itself allows about " + GMAIL_LIMIT[c.account] + " a day across everything you send, including your normal email. This app will never send more than " + CEIL[c.account] + " in 24 hours, and today's limit is " + effCap(c) + (priorDays(c) < RAMP.length ? " because it is still warming up" : "") + ".";
     var un = $("#msUn"); if (un) un.textContent = M.unsubOk === true ? "Working. " + M.unsubMsg : (M.unsubOk === false ? "Not working: " + M.unsubMsg : M.unsubMsg || "Not tested yet.");
     var ft = $("#msFoot"); if (ft) ft.textContent = footerText(c, Mail.email() || "you@gmail.com", unsubBase() + "?t=...");
@@ -341,8 +339,7 @@
       '<div class="two"><select class="field" id="cpTemp" aria-label="Temperature">' + A.opt(A.TEMPS, f.temp, "Any temperature") + '</select><select class="field" id="cpProv" aria-label="Province">' + A.opt(provs, f.prov, "All provinces") + "</select></div>" +
       '<input class="field" id="cpTag" placeholder="Tag contains (optional)" value="' + esc(f.tag || "") + '">' +
       '<div id="cpResult"></div><div id="cpChecks" class="stack" style="gap:4px"></div>' +
-      '<div class="row"><button class="btn" type="button" id="cpTest" data-act="mail-test">Send a test to me</button><button class="btn primary" type="button" id="cpGo" data-act="mail-go">Start sending</button></div>' +
-      '<button class="btn small" type="button" data-act="mail-settings">Email settings</button></div>');
+      '<div class="row"><button class="btn" type="button" id="cpTest" data-act="mail-test">Send a test to me</button><button class="btn primary" type="button" id="cpGo" data-act="mail-go">Start sending</button></div>' + "</div>");
     refreshCampResult(); refreshChecks();
   }
   function readDraft() {
@@ -390,8 +387,8 @@
     var live = Mail.token();
     h += '<div class="card stack"><div class="row" style="justify-content:space-between"><h2>Gmail</h2>' + (live ? '<span class="pill cold">Connected</span>' : '<span class="pill stale">Not connected</span>') + "</div>" +
       (live ? "<div>Sending as <b>" + esc(Mail.email()) + '</b></div><div class="note" id="mailTok"></div><div class="row"><button class="btn small" type="button" data-act="mail-connect">Refresh sign-in</button><button class="btn small" type="button" data-act="mail-disconnect">Disconnect</button></div>' :
-        '<div class="note">Realtor OS only asks to send email as you. It cannot read your inbox.</div>' + (cfg.clientId ? '<button class="btn primary" type="button" data-act="mail-connect">Connect Gmail</button>' : '<button class="btn primary" type="button" data-act="mail-settings">Set up email</button>')) +
-      '<button class="btn small" type="button" data-act="mail-settings" style="align-self:flex-start">Email settings</button></div>';
+        '<div class="note">Realtor OS only asks to send email as you. It cannot read your inbox.</div>' + (cfg.clientId ? '<button class="btn primary" type="button" data-act="mail-connect">Connect Gmail</button>' : '<button class="btn primary" type="button" data-act="mail-settings">Open Email settings</button>')) +
+      (cfg.clientId ? '<button class="btn small" type="button" data-act="mail-settings" style="align-self:flex-start">Email settings</button>' : "") + "</div>";
     h += '<div class="card stack" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2>Sent in the last 24 hours</h2><strong class="num">' + n + " of " + eff + '</strong></div><div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<div class="note">' + (priorDays(cfg) < RAMP.length ? "Warm-up day " + (priorDays(cfg) + 1) + " of " + RAMP.length + ": the limit grows each day you send. " : "") + "Gmail allows about " + GMAIL_LIMIT[cfg.account] + " a day for everything you send, so this app stays well under it.</div></div>";
     h += readyCard(cfg);
@@ -412,8 +409,7 @@
     var h = '<div class="card stack" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2>Ready to email</h2><strong class="num">' + r + (r === 1 ? " person" : " people") + "</strong></div>" +
       '<div class="note">People with consent, a working address and no unsubscribe.' + (wait ? " " + wait + " more were emailed recently and wait their turn." : "") + "</div>";
     if (left) h += '<div class="sec-lbl">Set up email: ' + (steps.length - left) + " of " + steps.length + " done</div>" +
-      steps.map(function (x, i) { return '<div class="chk ' + (x[0] ? "ok" : "no") + '"><b>' + (x[0] ? "&#10003;" : String(i + 1)) + "</b><span>" + esc(x[1]) + (x[0] ? "" : '<br><span class="muted">' + esc(x[2]) + "</span>") + "</span></div>"; }).join("") +
-      '<button class="btn small" type="button" data-act="mail-settings" style="align-self:flex-start">Open Email settings</button>';
+      steps.map(function (x, i) { return '<div class="chk ' + (x[0] ? "ok" : "no") + '"><b>' + (x[0] ? "&#10003;" : String(i + 1)) + "</b><span>" + esc(x[1]) + (x[0] ? "" : '<br><span class="muted">' + esc(x[2]) + "</span>") + "</span></div>"; }).join("");
     return h + "</div>";
   }
   function campaignCard(cfg, camp) {
@@ -471,7 +467,7 @@
   document.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act^='mail-']"); if (!el) return;
     var a = el.dataset.act, v = el.dataset.v, id = el.dataset.id, cfg = mcfg();
-    if (a === "mail-connect") connectGmail(function () { var s = $("#msGm"); if (s) refreshChecks(); var r = $("#cpResult"); if (r) refreshCampResult(); });
+    if (a === "mail-connect") connectGmail(function () { var r = $("#cpResult"); if (r) refreshCampResult(); });
     else if (a === "mail-disconnect") { Mail.disconnect(); toast("Disconnected from Gmail"); refreshChecks(); A.render(); }
     else if (a === "mail-settings") openSettings();
     else if (a === "mail-new") openCampaign();

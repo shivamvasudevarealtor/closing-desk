@@ -1,4 +1,4 @@
-/* Tasks page for Realtor OS: Today, Calendar, Ideas, Pillars. The views are in flow.js; this file keeps Claude's tasks, ideas, notes and their saving. Data lives in the os_docs table; numbers come from your contacts. */
+/* Tasks page for Realtor OS: Calendar, Ideas, Pillars (today's list is on Home). The views are in flow.js; this file keeps Claude's tasks, ideas, notes and their saving. Data lives in the os_docs table; numbers come from your contacts. */
 (function(){
   var R=window.ROS;
   var app=document.getElementById('app');
@@ -136,7 +136,7 @@
     };
   }
   /* Home sends you here to work on one of Claude's tasks: tasks.html?start=0 */
-  function startFromHome(){var m=/[?&]start=(\d)/.exec(location.search);if(!m) return;history.replaceState(null,'','tasks.html#today');startTask(+m[1]);}
+  function startFromHome(){var m=/[?&]start=(\d)/.exec(location.search);if(!m) return;history.replaceState(null,'','tasks.html#calendar');startTask(+m[1]);}
   function attachDb(){
     dbRef=makeRef();
       var first=true;
@@ -254,36 +254,27 @@
     return out;
   }
 
-  /* ---------- page tabs: Today, Calendar, Ideas, Pillars (drawn by flow.js) ---------- */
-  var TABS=[['today','Today','fday'],['calendar','Calendar','fcal'],['ideas','Ideas','fideas'],['pillars','Pillars','fpil']];
-  /* Old addresses keep working: the Board is part of Today, the Plan is the Calendar, Notes are with Ideas. */
-  var OLD={board:'today',plan:'calendar',notes:'ideas'};
-  var curTab='today';
+  /* ---------- page tabs: Calendar, Ideas, Pillars (drawn by flow.js) ---------- */
+  var TABS=[['calendar','Calendar','fcal'],['ideas','Ideas','fideas'],['pillars','Pillars','fpil']];
+  /* Old addresses keep working: Today, the Board and the Plan are the Calendar (it opens on today), Notes are with Ideas. */
+  var OLD={today:'calendar',board:'calendar',plan:'calendar',notes:'ideas'};
+  var curTab='calendar';
   function setTab(name){
     curTab=name;
     try{if(location.hash!=='#'+name) history.replaceState(null,'','#'+name);}catch(e){}
     window.scrollTo(0,0);
     render();
   }
-  function setTheme(t){
-    document.documentElement.setAttribute('data-theme',t);
-    try{localStorage.setItem('cd.theme',t);}catch(e){}
-    var m=document.querySelector('meta[name="theme-color"]');if(m) m.setAttribute('content',t==='light'?'#F3EEE4':'#06120D');
-    var b=document.getElementById('themeBtn');if(b) b.setAttribute('aria-label',t==='light'?'Switch to dark mode':'Switch to light mode');
-  }
-  function tabFromHash(){var k=String(location.hash||'').replace('#','');k=OLD[k]||k;return TABS.some(function(t){return t[0]===k;})?k:'today';}
+  function tabFromHash(){var k=String(location.hash||'').replace('#','');k=OLD[k]||k;return TABS.some(function(t){return t[0]===k;})?k:'calendar';}
   function buildChrome(){
     var strip=h('div',{class:'strip'},[
       h('span',{class:'logo','aria-hidden':'true',html:'<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9H4z"/><path d="M9 15l2.2 2.2L15 12.8"/></svg>'}),
       h('span',{class:'brand',text:'Realtor OS'}),
       h('span',{class:'sp'}),
       h('button',{class:'ib add',type:'button','data-fl-new':'','aria-label':'Add a task or idea',html:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'}),
-      h('button',{class:'ib',id:'themeBtn',type:'button','aria-label':'Switch to light mode',html:'<svg class="ic-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg><svg class="ic-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>'}),
       h('a',{class:'ib more-gear',href:'index.html#more','aria-label':'Settings',html:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>'})
     ]);
     app.parentNode.insertBefore(strip,app);
-    document.getElementById('themeBtn').addEventListener('click',function(){setTheme(document.documentElement.getAttribute('data-theme')==='light'?'dark':'light');});
-    setTheme(document.documentElement.getAttribute('data-theme')==='light'?'light':'dark');
     curTab=tabFromHash();
   }
   window.addEventListener('hashchange',function(){var t=tabFromHash();if(t!==curTab) setTab(t);});
@@ -399,7 +390,7 @@
       box.appendChild(h('p',{class:'fo-step',text:'That is enough for now.'}));
       box.appendChild(h('p',{class:'fo-m',text:'You did the small version. That is real progress.'}));
       box.appendChild(h('button',{class:'btnp big','data-fo':'keep',text:'Keep going ('+(arr.length-fr-1)+' more)'}));
-      box.appendChild(h('button',{class:'btng big','data-fo':'later',text:'Stop here, back to Today'}));
+      box.appendChild(h('button',{class:'btng big','data-fo':'later',text:'Stop here for now'}));
     } else {
       var idx=(sh&&fr>=0&&n>=0&&n<fr)?fr:n;
       box.appendChild(h('p',{class:'fo-count',text:sh?'Just this one':'Step '+(idx+1)+' of '+arr.length}));
@@ -919,7 +910,6 @@
       window.TDAY.start();window.TALL.start();
       attachDb();
       loadCd();
-      Store.getSettings().then(function(s){s=s||{};var y=String((window.MAP27||{}).YEAR||s.goalYear||''),n=function(t){return (s.deals||[]).filter(function(d){return d&&d.type===t&&String(d.date||'').slice(0,4)===y;}).length;};window.FLOW.setGoals({l:n('listing'),lg:s.listingsGoal==null?6:+s.listingsGoal||0,b:n('buyer'),bg:s.buyersGoal==null?18:+s.buyersGoal||0});},function(){});
       setInterval(function(){if(document.visibilityState==='visible') loadCd();},60000);
       document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'){loadCd();if(dbPull) dbPull().catch(function(){});}});
       window.addEventListener('online',function(){loadCd();if(dbPull) dbPull().catch(function(){});});

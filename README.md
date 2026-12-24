@@ -37,7 +37,7 @@ More > **Restore a backup** > choose your `closing-desk-backup-....json`. Goals 
 - **Home** (`home.html`) always opens first, also after signing in. Order on a phone: date and refresh, theme and settings buttons; the app name, the day's affirmation with the name in it (`affirm.js`: 84 lines from the pillars and the goals in Settings), then the reached / tasks / habits meters; the **New Year wishes** button; **Happening now**; **Five pillars**; **Calendar** (events and tasks in one list, two lines a row, with an add box); **People to reach** (up to five, a call button on each row, tap a name for the same box as on Clients); **Waiting** (dots by hot, warm, cold, stale); **2027 goals**; **In motion**; **Around the desk** (Builders, Ready to email, Apple Calendar) and **Progress details** (folded). Tablet shows two columns; a laptop (1180 px and up) shows the people on the left, pillars and calendar in the middle, and the summary cards on the right.
 - Home reads the same data as the other pages and uses the same rules: `crm-core.js` has who is due, the order, and what Talked / Messaged / No answer saves (it mirrors `touch()` in `app.js`); `day-core.js` has today's plan tasks (it mirrors the Board's day plan); `tasks-today.js` has your tasks and the calendar events, and `tasks-all.js` (with `tasks-all.css`) builds the one Today list and the Task lists card that Home and Tasks > Today both draw. `pillars-data.js` holds the five pillars (week plans, daily habits, the Communication rules, closing lines and word budgets). The Five pillars card on Home and the Pillar habits row in Today read it; a missing file just hides them.
 - Nothing new is stored. No new table, key or function. Logging a touch on Home saves through the same `patch_contact` call as Clients.
-- **Bottom bar (6, since v2.1):** Home, Tasks, Clients, Pipeline, Email, Builders. Settings is the sliders button in the page header (and the last item of the left menu on a laptop). Tasks has the sub-tabs Today, Board, Plan, Ideas, Notes.
+- **Bottom bar (6, since v2.1):** Home, Tasks, Clients, Pipeline, Email, Builders. Settings is the sliders button in the page header (and the last item of the left menu on a laptop). Tasks has the sub-tabs Today, Calendar, Ideas, Pillars (since v2.16).
 - **Look:** `ros.css` is loaded last on every page and only overrides the shared color names, so each page keeps its own layout. Dark is the default; light is warm paper. Home sets its own colors in `home.css` (dark green with champagne gold, or ivory with antique gold). Fonts are Sora and DM Sans.
 - `dashboard.html` is now a redirect to Home.
 - Not covered by tests here: a real iPhone or Galaxy Tab, the live GitHub Pages site, a real iCloud calendar and the live database. Everything else was run in a browser against a copy of the database.
@@ -187,7 +187,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | `config.js` | Your Supabase URL and public key |
 | `tasks.html`, `tasks.css`, `tasks.js`, `tasks-plan.js` | Win the Day (your daily 3 wins, notes, ideas, posts, and the Later list on the Plan tab for future tasks, saved as `later` in the os_docs document) |
 | `tasks-today.js` | The Today tab (v1.13, reworked in v2.0): your tasks, plan tasks and the calendar in one list, with All / Calendar / Mine / Claude |
-| `supabase/functions/calendar-feed/` | Reads an iCloud calendar link and returns today's events (v1.13) |
+| `supabase/functions/calendar-feed/` | Reads an iCloud calendar link and returns one day of events, or up to 42 days for the Calendar tab (v1.13, v2.16) |
 | `home.html`, `home.css`, `home.js` | Home (v2.0): the first screen |
 | `map.html`, `map.css`, `map.js`, `map-data.js` | 2027 MAP (v2.10): the yearly plan and progress against it |
 | `builders.html`, `builders.css`, `builders.js`, `builders-ui.js`, `builders-views.js`, `builders-data.js`, `builders-core.js`, `builders-pdf.js` | Builders (v2.1): directory, monthly ask, replies, deals, client PDF. `builders-core.js` holds the rules and has no browser code |
@@ -195,6 +195,8 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 | `vendor/jspdf.umd.min.js` | jsPDF 4.2.1 (MIT) for the client PDF |
 | `ros.css` | The Realtor OS look (colors, buttons, cards, bottom bar), loaded last on every page |
 | `crm-core.js`, `day-core.js`, `tasks-info.js` | Shared rules for Home: who is due and what a tap saves; today's plan tasks; plan task titles and descriptions |
+| `flow.js`, `flow.css` | Tasks (v2.16): Today, Calendar, Ideas and Pillars, and how an idea becomes a planned task |
+| `board.js` | Drag and drop for the Pipeline boards (v2.16) |
 | `dashboard.html` | Redirects to Home |
 | `glass.css` | The glass look for every page: colours, glow, cards, floating bar. Loaded last |
 | `launch.js` | Opens Home whenever the main address is opened; links that name a tab, and `?login`, stay on Clients |
@@ -215,7 +217,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 - **Today:** goals, last-7-days strip, Moments this week (birthdays and home anniversaries), and the daily follow-up list.
 - **Buyer profiles:** open a contact > Add buyer profile (budget, areas, home type, pre-approval, timeline). Lists > **Match buyers** finds who fits a home.
 - **Bell (v1.4):** top right. Shows what changed in every release; the red number counts releases you have not opened.
-- **Pipeline (v1.3):** two boards with a Buyers / Sellers toggle. Buyers: Cold, Engaged, Searching, Under contract, Closed. Sellers: Cold, Consult set, Listed, Under contract, Closed. A contact's **Type** (buyer, investor, seller) decides the board. Arrows move a card, or drag it on a computer. Moving to Closed records the deal for your yearly goal. "Needs a type" lists new or untyped leads with one-tap Buyer / Seller buttons. **+ Add** picks people from your contacts.
+- **Pipeline (v1.3, reworked in v2.16):** two boards with a Buyers / Sellers toggle. Buyers: Cold, Engaged, Searching, Under contract, Closed. Sellers: Cold, Engaged, CMA, Listed, Pending, Sold (Pending and Sold are stored as "Under contract" and "Closed"). A contact's **Type** (buyer, investor, seller) decides the board. Drag a card to move it (hold first on a phone; Shift + arrow keys on a keyboard); the drag code is `board.js`. Some moves open a pop-up: what the buyer wants, contract details with sub-tasks, the listing checklist, offers and waiver dates, closing with commission and costs. Extra deals for one client are kept on the contact in `more`. Closing records the deal for your yearly goal. Home prices accept short forms: 500 or 500k is $500,000, 1.2 is $1,200,000. "Needs a type" lists untyped leads.
 - **Family (v1.2):** open a contact > Family. Add relatives with a relationship and birthday; their birthdays show in Moments.
 - **Scorecard (More):** leads, meetings, deals and ad spend by source, with cost per lead.
 

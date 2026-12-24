@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.15.3";
+  var APP_VERSION = "2.16.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,15 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.16.0", date: "2026-12-24", title: "New Pipeline, simpler Tasks", items: [
+      "Pipeline: drag a card to move it. On a phone, hold it first.",
+      "Moving a buyer asks what they want, then the contract details, then commission and your costs.",
+      "Sellers have their own steps: CMA, Listed with a checklist, Pending with waiver dates, Sold. Every offer is kept.",
+      "One client can hold several deals, buying and selling at once.",
+      "Prices: type 500 or 500k for $500,000. The card shows the range you typed.",
+      "Tasks has Today, Calendar, Ideas and Pillars. An idea becomes a task when you plan it.",
+      "Home shows a glimpse of every page, with Add task and Add lead buttons."
+    ] },
     { v: "2.15.3", date: "2026-12-24", title: "A calmer Home header", items: [
       "The greeting is gone. The top of Home shows today's affirmation starting with your name, in a smaller font.",
       "Fewer words around it. The date is short, and the last update time shows only when you are offline."
@@ -598,12 +607,19 @@
     return "Realtor OS numbers (" + fdate(today()) + "): " + n(s.reached) + " of " + n(s.contacts) + " contacts reached (" + s.pct + "%), " + n(s.left) + " left. Today: " + s.touchesToday + " calls or messages, " + s.emailsToday + " mass emails sent, " + s.dueToday + " due. Consent recorded: " + n(s.consented) + ". " + s.goalYear + ": listings " + s.dealsListings + " of " + s.goalListings + ", buyers " + s.dealsBuyers + " of " + s.goalBuyers + ".";
   }
   /* ---------- Buyer profile + match ---------- */
+  /* Home prices the way they are said: 500 means $500,000 and 1.2 means $1,200,000. */
+  function homePrice(n) { n = Number(n) || 0; return n <= 0 ? "" : Math.round(n < 20 ? n * 1000000 : n < 10000 ? n * 1000 : n); }
   function money(v) {
-    var t = String(v == null ? "" : v).toLowerCase().replace(/[$,\s]/g, ""), mult = 1;
-    if (/k$/.test(t)) { mult = 1000; t = t.slice(0, -1); } else if (/m$/.test(t)) { mult = 1000000; t = t.slice(0, -1); }
-    var n = parseFloat(t) * mult; return isFinite(n) && n > 0 ? Math.round(n) : "";
+    var t = String(v == null ? "" : v).toLowerCase().replace(/[$,\s]/g, ""), m = /^(\d*\.?\d+|\d+\.)(k|m)?/.exec(t); if (!m) return "";
+    return m[2] ? Math.round(parseFloat(m[1]) * (m[2] === "k" ? 1000 : 1000000)) || "" : homePrice(parseFloat(m[1]));
   }
-  function fmtMoney(n) { if (!n) return ""; return n >= 1000000 ? "$" + (n / 1000000).toFixed(2).replace(/\.?0+$/, "") + "M" : "$" + Math.round(n / 1000) + "k"; }
+  /* Both price boxes together. "500-650k" typed into one box fills both. */
+  function priceRange(a, b) {
+    var r = /^\s*\$?([\d.,]+)\s*([km]?)\s*(?:-|\u2013|to)\s*\$?([\d.,]+)\s*([km]?)\s*$/i.exec(String(a || "").trim() || String(b || ""));
+    return r && !(String(a || "").trim() && String(b || "").trim()) ? { min: money(r[1] + (r[2] || r[4])), max: money(r[3] + r[4]) } : { min: money(a), max: money(b) };
+  }
+  /* Short only when nothing is lost: $500k, $1.25M, but $549,900 in full. */
+  function fmtMoney(n) { n = homePrice(n); if (!n) return ""; return n >= 1000000 && n % 10000 === 0 ? "$" + n / 1000000 + "M" : n % 1000 === 0 && n < 1000000 ? "$" + n / 1000 + "k" : "$" + n.toLocaleString("en-CA"); }
   function budgetText(b) { b = b || {}; return b.min && b.max ? fmtMoney(b.min) + " to " + fmtMoney(b.max) : (b.max ? "up to " + fmtMoney(b.max) : (b.min ? "from " + fmtMoney(b.min) : "no budget yet")); }
   function areaHit(areas, area) {
     var a = String(area || "").toLowerCase().trim(); if (!a) return false;
@@ -617,8 +633,8 @@
       var ps = sides(c).filter(hasProfile), n0 = out.length; if (!ps.length) return;
       ps.forEach(function (c) { var b = c.buy || {}, score = 0, why = [], bad = false;
       if (q.price) {
-        if (b.max && q.price > b.max * 1.05) bad = true;
-        else if (b.min && q.price < b.min * 0.8) bad = true;
+        if (b.max && q.price > homePrice(b.max) * 1.05) bad = true;
+        else if (b.min && q.price < homePrice(b.min) * 0.8) bad = true;
         else if (b.max || b.min) { score += 3; why.push("budget fits"); } else why.push("no budget on file");
       }
       if (q.type) {
@@ -674,7 +690,7 @@
     if (host.dataset.mode !== want) { host.innerHTML = want === "form" ? buyFormHtml() : '<button class="btn" type="button" data-act="addbuy">Add buyer profile</button>'; host.dataset.mode = want; }
     if (want !== "form") return;
     var b = c.buy || {}, setv = function (id, v) { var el = $(id); if (el && el !== document.activeElement) el.value = v; };
-    setv("#buyMin", b.min || ""); setv("#buyMax", b.max || ""); setv("#buyAreas", b.areas || ""); setv("#buyBeds", b.beds || ""); setv("#buyTime", b.time || ""); setv("#buyMust", b.must || "");
+    setv("#buyMin", homePrice(b.min)); setv("#buyMax", homePrice(b.max)); setv("#buyAreas", b.areas || ""); setv("#buyBeds", b.beds || ""); setv("#buyTime", b.time || ""); setv("#buyMust", b.must || "");
     $("#buyTypes").innerHTML = '<div class="chips" role="group" aria-label="Home type">' + BTYPES.map(function (v) { return '<button class="chip" type="button" data-set="btype" data-v="' + esc(v) + '" aria-pressed="' + ((b.types || []).indexOf(v) >= 0 ? "true" : "false") + '">' + esc(v) + "</button>"; }).join("") + "</div>";
     $("#buyPre").innerHTML = chips("bpre", BPRE, b.pre || "");
   }
@@ -689,7 +705,7 @@
   }
   function readBuy(c) {
     var b = Object.assign({}, c.buy || {}); b.types = (b.types || []).slice();
-    b.min = money($("#buyMin").value); b.max = money($("#buyMax").value); b.areas = $("#buyAreas").value.trim(); b.beds = $("#buyBeds").value; b.time = $("#buyTime").value; b.must = $("#buyMust").value.trim();
+    var pr = priceRange($("#buyMin").value, $("#buyMax").value); b.min = pr.min; b.max = pr.max; b.areas = $("#buyAreas").value.trim(); b.beds = $("#buyBeds").value; b.time = $("#buyTime").value; b.must = $("#buyMust").value.trim();
     if (b.pre == null) b.pre = "";
     return b;
   }
@@ -933,7 +949,7 @@
     if (kind === "want") {
       var b = c.buy || {}; A = { kind: kind, types: (b.types || []).slice() };
       title = "What is " + who + " looking for?";
-      body = '<div class="two"><label>Price from ($)<input class="field num" id="akMin" inputmode="decimal" autocomplete="off" placeholder="500k" value="' + esc(b.min || "") + '"></label><label>Price up to ($)<input class="field num" id="akMax" inputmode="decimal" autocomplete="off" placeholder="650k" value="' + esc(b.max || "") + '"></label></div>' +
+      body = '<div class="two"><label>Price from ($)<input class="field num" id="akMin" inputmode="decimal" autocomplete="off" placeholder="500k" value="' + esc(homePrice(b.min)) + '"></label><label>Price up to ($)<input class="field num" id="akMax" inputmode="decimal" autocomplete="off" placeholder="650k" value="' + esc(homePrice(b.max)) + '"></label></div><p class="note" id="akRange" style="margin:-8px 0 0" aria-live="polite"></p>' +
         '<div><div class="lbl">Type of home</div>' + pick("types", BTYPES.map(function (t) { return [t, t]; }), A.types) + "</div>" +
         '<label>Note<textarea class="field" id="akNote" rows="3" placeholder="Area, bedrooms, garage, basement suite, timing">' + esc(b.must || "") + "</textarea></label>";
     } else if (sellerAsk[kind]) { var sa = sellerAsk[kind](c, stage, who); title = sa.title; body = sa.body; }
@@ -966,6 +982,7 @@
       '</div><div class="ask-foot"><button class="btn primary" id="akSave" type="button" data-ask="save">' + (stage ? "Save and move to " + esc(stName(pipeOf(c), stage)) : "Save") + "</button>" + (stage && (kind === "want" || kind === "deal" || kind === "list") ? '<button class="btn" type="button" data-ask="skip">Skip for now</button>' : "") + "</div></div></div>";
     S.sheetId = "__ask"; drawAskSubs(); $("#toastHost").innerHTML = "";
     if (kind === "offer") drawConds();
+    if (kind === "want") { var showR = function () { var q = priceRange($("#akMin").value, $("#akMax").value); $("#akRange").textContent = q.min || q.max ? "Card will show: " + budgetText(q) : ""; }; showR(); $("#veil").addEventListener("input", showR); }
     $("#veil").addEventListener("change", function (e) {
       var t = e.target; if (!A) return;
       if (t.dataset.asub) { A.subs[+t.dataset.asub].done = t.checked; drawAskSubs(); }
@@ -1011,7 +1028,7 @@
   function saveAsk() {
     var a = A, c = person(a.id), f = {}, undoTask = null; if (!c) { endAsk(); return; }
     if (a.kind === "want") {
-      var lo = money($("#akMin").value), hi = money($("#akMax").value), note = $("#akNote").value.trim();
+      var pr = priceRange($("#akMin").value, $("#akMax").value), lo = pr.min, hi = pr.max, note = $("#akNote").value.trim();
       if (!lo && !hi && !a.types.length && !note) { toast("Add at least one detail, or tap Skip for now."); return; }
       if (lo && hi && lo > hi) { toast("The first price is higher than the second."); $("#akMin").focus(); return; }
       f.buy = Object.assign({ areas: "", beds: "", time: "", pre: "" }, c.buy || {}, { min: lo, max: hi, types: a.types, must: note });
@@ -1159,6 +1176,7 @@
     offer: function (a, c) {
       var price = amount($("#akPrice").value), picked = a.conds.filter(function (k) { return k !== "none"; });
       if (price !== price) { toast("Type the price as a number, like 640000."); $("#akPrice").focus(); return null; }
+      price = homePrice(price);
       if (!a.conds.length) { toast("Pick the conditions, or No conditions."); return null; }
       var miss = picked.filter(function (k) { return !a.dates[k]; })[0]; if (miss) { toast("Add the " + miss.toLowerCase() + " waiver date."); document.querySelector('[data-cdate="' + miss + '"]').focus(); return null; }
       var f = {}, old = a.offer ? condsOf(a.offer) : [], made = [];

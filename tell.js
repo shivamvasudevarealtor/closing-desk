@@ -70,8 +70,8 @@
       if (p.length === 7 && runs.some(function (r) { return r.indexOf(p) >= 0; })) score += 10;
       return { c: c, score: score };
     }).filter(function (x) { return x.score > 0; }).sort(function (a, b) { return b.score - a.score; }).slice(0, 12).map(function (x) {
-      var c = x.c, b = c.buy || {};
-      return { id: c.id, name: A.nm(c), phone: c.phone || "", email: c.email || "", city: c.city || "", stage: A.stageLabel(c), kind: c.kind || "", temp: c.temp || "", next: c.next || "",
+      var c = x.c, b = A.buySide(c).buy || {};
+      return { id: c.id, name: A.nm(c), phone: c.phone || "", email: c.email || "", city: c.city || "", stage: A.stageLabel(c), kind: c.kind || "", deals: (c.more || []).length ? A.sides(c).map(function (s) { return (s.kind || "no type") + ": " + A.stageLabel(s); }) : undefined, temp: c.temp || "", next: c.next || "",
         buyerProfile: (b.min || b.max || b.areas || (b.types || []).length) ? { min: b.min || "", max: b.max || "", areas: b.areas || "", types: b.types || [], beds: b.beds || "", time: b.time || "", pre: b.pre || "", must: b.must || "" } : null,
         recent: (c.log || []).slice(0, 3).map(function (l) { return l.d + ": " + l.t; }) };
     });
@@ -110,7 +110,7 @@
     if (type === "set_followup") { if (!c) return noContact; return isoOk(a.date) ? { act: { type: type, contactId: c.id, date: a.date, why: why } } : { problem: "follow-up date wasn't a real date" }; }
     if (type === "set_buyer_profile") {
       if (!c) return noContact;
-      var bp = cleanBuy(a.fields || a.buyerProfile, c.buy || {});
+      var bp = cleanBuy(a.fields || a.buyerProfile, A.buySide(c).buy || {});
       if (bp === null) return { problem: "budget minimum was above the maximum" };
       return Object.keys(bp).length ? { act: { type: type, contactId: c.id, fields: bp, why: why } } : { problem: "buyer profile already says that" };
     }
@@ -150,7 +150,7 @@
     return hit;
   }
   // Overwriting saved buyer-profile values is a change to saved details, so it starts unticked like update_contact.
-  function overwritesBuy(a) { if (a.type !== "set_buyer_profile") return false; var b = (S.contacts.get(a.contactId) || {}).buy || {}; return Object.keys(a.fields).some(function (k) { var v = b[k]; return v != null && v !== "" && !(Array.isArray(v) && !v.length); }); }
+  function overwritesBuy(a) { if (a.type !== "set_buyer_profile") return false; var bc = S.contacts.get(a.contactId), b = (bc && A.buySide(bc).buy) || {}; return Object.keys(a.fields).some(function (k) { var v = b[k]; return v != null && v !== "" && !(Array.isArray(v) && !v.length); }); }
   function defaultPick(a) { return a.type !== "question" && a.type !== "update_contact" && !dupOf(a) && !overwritesBuy(a); }
 
   function buyText(b) {
@@ -192,12 +192,12 @@
     var fields = null;
     if (a.type === "log_note") fields = { log: [{ d: t, t: "Note: " + a.text }].concat(c.log || []).slice(0, 60) };
     else if (a.type === "set_followup") fields = { next: a.date };
-    else if (a.type === "set_buyer_profile") fields = { buy: Object.assign({ min: "", max: "", areas: "", types: [], beds: "", time: "", pre: "", must: "" }, c.buy || {}, a.fields) };
+    else if (a.type === "set_buyer_profile") fields = { buy: Object.assign({ min: "", max: "", areas: "", types: [], beds: "", time: "", pre: "", must: "" }, A.buySide(c).buy || {}, a.fields) };
     else if (a.type === "update_contact") {
       fields = Object.assign({}, a.fields);
       if (fields.province) { var tg = (c.tags || []).filter(function (x) { return x.indexOf("prov:") !== 0; }); tg.push("prov:" + A.PROV_TAG[fields.province]); fields.tags = tg; }
     }
-    if (fields) return A.patchNow(a.contactId, fields).then(function (ok) { if (!ok) throw new Error("not saved"); });
+    if (fields) return A.patchNow(a.type === "set_buyer_profile" ? A.buySide(c).id : a.contactId, fields).then(function (ok) { if (!ok) throw new Error("not saved"); });
     if (a.type === "add_task") { var tk = { id: newId("t"), title: a.title, due: a.due, contactId: a.contactId, done: false, created: t, from: "tell-claude" }; return Store.putDoc("tasks", tk).then(function () { T.tasks.push(tk); }); }
     if (a.type === "workspace_request") { var rq = { id: newId("r"), title: a.title, detail: a.detail, created: t, status: "new" }; return Store.putDoc("requests", rq).then(function () { T.requests.push(rq); }); }
     return Promise.resolve();

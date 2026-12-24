@@ -34,7 +34,14 @@ window.CRM = (function () {
     return LEGACY[p][st] || "Cold";
   }
   /* Sellers read Pending and Sold; what is saved stays Under contract and Closed, so counts and goals keep working. */
-  function stageLabel(c) { var s = (c.stage === "New" || !c.stage) ? "New" : (colOf(c) || c.stage); return pipeOf(c) === "seller" && { "Under contract": "Pending", "Closed": "Sold" }[s] || s; }
+  /* One client can hold several deals, buying and selling, at the same time. The first lives on the contact itself (kind, stage,
+     buy, deal, listing, offers). Any others are in c.more, each with those same fields. sides() lists them all as contact-like
+     records; an extra one has the id "contact~deal". */
+  function sideOf(c, m) { return Object.assign({}, c, { kind: m.kind || "", stage: m.stage || "Cold", buy: m.buy || null, deal: m.deal || null, listing: m.listing || null, offers: m.offers || null, id: c.id + "~" + m.id, cid: c.id, did: m.id }); }
+  function sides(c) { return c.cid || c.stage === "Dead" ? [c] : [c].concat((c.more || []).map(function (m) { return sideOf(c, m); })); }
+  function live(c) { var col = colOf(c); return !!col && col !== "Closed"; }
+  function kindLabel(c) { var ks = []; sides(c).forEach(function (s) { var k = s.kind && s.kind[0].toUpperCase() + s.kind.slice(1); if (k && ks.indexOf(k) < 0) ks.push(k); }); return ks.join(" + ") || "No type"; }
+  function stageLabel(c) { c = colOf(c) ? c : sides(c).filter(live)[0] || c; var s = (c.stage === "New" || !c.stage) ? "New" : (colOf(c) || c.stage); return pipeOf(c) === "seller" && { "Under contract": "Pending", "Closed": "Sold" }[s] || s; }
   /* Fields to save when a contact's Type changes, so the board and the stage stay in step. Mirrors kindFields() in app.js. */
   function kindFields(c, k) {
     var f = { kind: k }, p = k === "seller" ? "seller" : (k ? "buyer" : ""), st = c.stage || "New";
@@ -43,7 +50,7 @@ window.CRM = (function () {
     return f;
   }
 
-  function rhythm(c) { if (c.stage === "Past client") return 90; if (c.stage === "Closed") return 14; return RHYTHM[c.temp] || 30; }
+  function rhythm(c) { if (sides(c).some(live)) return RHYTHM[c.temp] || 30; if (c.stage === "Past client") return 90; if (c.stage === "Closed") return 14; return RHYTHM[c.temp] || 30; }
   function rank(c) { return (c.stage === "New" ? 0 : 1) * 10 + Math.max(TEMPS.indexOf(c.temp), 0); }
   function byPriority(a, b) { return rank(a) - rank(b) || (a.next || "").localeCompare(b.next || ""); }
 
@@ -74,11 +81,11 @@ window.CRM = (function () {
     var out = { under: 0, listed: 0, consult: 0, searching: 0 };
     (contacts || []).forEach(function (c) {
       if (c.stage === "Dead") return;
-      var col = colOf(c);
+      sides(c).forEach(function (x) { var col = colOf(x);
       if (col === "Under contract") out.under++;
       else if (col === "Listed") out.listed++;
       else if (col === "CMA") out.consult++;
-      else if (col === "Searching") out.searching++;
+      else if (col === "Searching") out.searching++; });
     });
     return out;
   }
@@ -88,7 +95,7 @@ window.CRM = (function () {
 
   return {
     iso: iso, today: today, addDays: addDays, diff: diff, nm: nm, fphone: fphone, initials: initials, tone: tone,
-    pipeOf: pipeOf, colOf: colOf, stageLabel: stageLabel, kindFields: kindFields, byPriority: byPriority, rhythm: rhythm,
+    pipeOf: pipeOf, colOf: colOf, sides: sides, kindLabel: kindLabel, stageLabel: stageLabel, kindFields: kindFields, byPriority: byPriority, rhythm: rhythm,
     dueList: dueList, dueText: dueText, touchFields: touchFields, undoFields: undoFields, laterFields: laterFields,
     deals: deals, telUrl: telUrl, smsUrl: smsUrl, waUrl: waUrl
   };

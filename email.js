@@ -86,8 +86,8 @@
     return "";
   }
   function inFilter(c, f) {
-    if (f.kind && c.kind !== f.kind) return false;
-    if (f.stage && A.stageLabel(c) !== f.stage) return false;
+    if (f.kind && !A.sides(c).some(function (s) { return s.kind === f.kind; })) return false;
+    if (f.stage && !A.sides(c).some(function (s) { return A.stageLabel(s) === f.stage; })) return false;
     if (f.temp && c.temp !== f.temp) return false;
     if (f.prov && c.province !== f.prov) return false;
     if (f.tag && !(c.tags || []).some(function (t) { return t.indexOf(String(f.tag).toLowerCase().trim()) >= 0; })) return false;

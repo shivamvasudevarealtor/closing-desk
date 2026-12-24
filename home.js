@@ -91,7 +91,7 @@
   }
 
   /* ---------- saved copy, so Home opens instantly and still reads offline ---------- */
-  function light(c) { return { id: c.id, first: c.first, last: c.last, phone: c.phone, email: c.email, temp: c.temp, stage: c.stage, next: c.next, kind: c.kind, did: c.did }; }
+  function light(c) { return { id: c.id, first: c.first, last: c.last, phone: c.phone, email: c.email, temp: c.temp, stage: c.stage, next: c.next, kind: c.kind, more: c.more, did: c.did }; }
   function saveCache() {
     try {
       localStorage.setItem(CACHE, JSON.stringify({ td: CRM.today(), at: S.at, rows: S.rows.slice(0, 12).map(light), done: S.done.slice(0, 20).map(light), dueN: S.dueN, temps: S.temps, deals: S.deals, stats: S.stats, goals: S.goals, posts: S.posts, look: S.look, plan: S.plan, planTd: edmToday() }));
@@ -119,7 +119,7 @@
     var td = CRM.today(), late = c.next && c.next < td ? CRM.diff(c.next, td) : 0;
     return late ? late + (late === 1 ? " day late" : " days late") : c.next === td ? "Due today" : c.next ? "Next " + fdate(c.next) : "No date";
   }
-  function whatIs(c) { return c.stage === "New" ? "New lead" : c.kind ? cap(c.kind) : (c.stage || ""); }
+  function whatIs(c) { return c.stage === "New" ? "New lead" : CRM.kindLabel(c) !== "No type" ? CRM.kindLabel(c) : (c.stage || ""); }
   function line(c) { return [cap(c.temp), whatIs(c)].filter(Boolean).join(" · "); }
   function doneLine(c) { return c.did + (c.next ? " · next " + fdate(c.next) : ""); }
   function findSlot(id) { return S.done.concat(S.rows).filter(function (c) { return c.id === id; })[0] || null; }
@@ -197,7 +197,7 @@
     function lbl(x) { return h("p", { class: "hm-lbl", text: x }); }
     var kids = [
       h("div", { class: "hm-ph" }, [h("span", { class: "hm-av", "aria-hidden": "true", text: CRM.initials(now) }),
-        h("div", {}, [h("h2", { id: "hmSheetName", text: who(now) }), h("p", { class: "hm-sub" }, [(now.kind ? cap(now.kind) : "No type") + " · " + CRM.stageLabel(now) + " · ", h("span", { class: late && !c.did ? "late" : "", text: c.did ? doneLine(c) : statusLine(now) })])]),
+        h("div", {}, [h("h2", { id: "hmSheetName", text: who(now) }), h("p", { class: "hm-sub" }, [CRM.kindLabel(now) + " · " + CRM.stageLabel(now) + " · ", h("span", { class: late && !c.did ? "late" : "", text: c.did ? doneLine(c) : statusLine(now) })])]),
         b({ "data-close": "1" }, "Close")])
     ];
     if (now.phone) kids.push(h("div", { class: "hm-reachr" }, [h("span", { class: "tn", text: CRM.fphone(now.phone) }), b({ "data-copy": now.phone }, "Copy"), a(CRM.telUrl(now), "call", "Call", true), a(CRM.waUrl(now), "wa", "WhatsApp", true)]));
@@ -277,7 +277,7 @@
     var td = CRM.today(), etd = edmToday(), d = S.main || {}, all = S.contacts || [], L = { pipe: 0, under: S.deals ? S.deals.under : 0, late: 0, mail: 0, ideas: 0, planned: 0 }, seen = {};
     all.forEach(function (c) {
       if (c.stage === "Dead") return;
-      var col = CRM.colOf(c); if (col && col !== "Closed") L.pipe++;
+      CRM.sides(c).forEach(function (x) { var col = CRM.colOf(x); if (col && col !== "Closed") L.pipe++; });
       var e = String(c.email || "").trim().toLowerCase(); if (Stats.mailable(c, td) && !seen[e]) { seen[e] = 1; L.mail++; }
     });
     L.late = S.rows.filter(function (c) { return c.next && c.next < td; }).length;

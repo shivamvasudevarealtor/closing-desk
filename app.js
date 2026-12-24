@@ -75,7 +75,7 @@
   function defaultTpl(c) { return (c.source === "Flyer" || (c.tags || []).indexOf("src:flyer") >= 0) ? "flyer-warm" : ""; }
   function defaultMsg(c) { var t = tplById(defaultTpl(c)); return t ? fillMsg(t.body, c) : ""; }
   function waUrl(c, text) { return "https://wa.me/" + String(c.phone || "").replace(/\D/g, "") + (text ? "?text=" + encodeURIComponent(text) : ""); }
-  function updateWa() { var c = S.contacts.get(S.sheetId), a = $("#shWaOpen"), m = $("#shMsg"); if (!c || !a || !m) return; a.hidden = !c.phone; a.href = waUrl(c, m.value.trim()); }
+  function updateWa() { var c = person(S.sheetId), a = $("#shWaOpen"), m = $("#shMsg"); if (!c || !a || !m) return; a.hidden = !c.phone; a.href = waUrl(c, m.value.trim()); }
   function pipeOf(c) { return c.kind === "seller" ? "seller" : (c.kind === "buyer" || c.kind === "investor") ? "buyer" : ""; }
   /* The board column a contact sits in, or "" when it is not on a board (no type, parked, past client, dead). */
   function colOf(c) {
@@ -86,7 +86,33 @@
     if (PIPES[p].stages.indexOf(st) >= 0) return st;
     return LEGACY[p][st] || "Cold";
   }
-  function stageLabel(c) { return (c.stage === "New" || !c.stage) ? "New" : stName(pipeOf(c), colOf(c) || c.stage); }
+  /* One client can hold several deals, buying and selling, at the same time. The first lives on the contact itself (kind, stage,
+     buy, deal, listing, offers). Any others are in c.more, each with those same fields. sides() lists them all as contact-like
+     records; an extra one has the id "contact~deal". */
+  function sideOf(c, m) { return Object.assign({}, c, { kind: m.kind || "", stage: m.stage || "Cold", buy: m.buy || null, deal: m.deal || null, listing: m.listing || null, offers: m.offers || null, id: c.id + "~" + m.id, cid: c.id, did: m.id }); }
+  function sides(c) { return c.cid || c.stage === "Dead" ? [c] : [c].concat((c.more || []).map(function (m) { return sideOf(c, m); })); }
+  function live(c) { var col = colOf(c); return !!col && col !== "Closed"; }
+  /* The contact, or one of its extra deals when the id is "contact~deal". */
+  function person(id) {
+    id = String(id == null ? "" : id); var i = id.indexOf("~"); if (i < 0) return S.contacts.get(id);
+    var c = S.contacts.get(id.slice(0, i)), m = c && (c.more || []).filter(function (x) { return x.id === id.slice(i + 1); })[0]; return m ? sideOf(c, m) : undefined;
+  }
+  /* Splits a save on an extra deal: deal fields go into that deal, the rest (notes, dates, history) onto the client. */
+  var DEAL_KEYS = ["kind", "stage", "buy", "deal", "listing", "offers"];
+  function route(id, fields) {
+    if (STORED[fields.stage]) fields.stage = STORED[fields.stage];
+    var i = String(id).indexOf("~"); if (i < 0) return { id: id, fields: fields };
+    var cid = id.slice(0, i), did = id.slice(i + 1), c = S.contacts.get(cid), out = {}, d = {}; if (!c) return { id: cid, fields: {} };
+    Object.keys(fields).forEach(function (k) { (DEAL_KEYS.indexOf(k) >= 0 ? d : out)[k] = fields[k]; });
+    if (Object.keys(d).length) out.more = (c.more || []).map(function (m) { return m.id === did ? Object.assign({}, m, d) : m; });
+    return { id: cid, fields: out };
+  }
+  function cidOf(c) { return c.cid || c.id; }
+  function otherLive(c) { var con = S.contacts.get(cidOf(c)); return !!con && sides(con).some(function (s) { return s.id !== c.id && live(s); }); }
+  function buySide(c) { return sides(c).filter(function (s) { return pipeOf(s) === "buyer"; }).sort(function (a, b) { return live(b) - live(a); })[0] || c; }
+  function hasStage(c, st) { return sides(c).some(function (s) { return stageLabel(s) === st; }); }
+  function hasKind(c, k) { return sides(c).some(function (s) { return s.kind === k; }); }
+  function stageLabel(c) { c = colOf(c) ? c : sides(c).filter(live)[0] || c; return (c.stage === "New" || !c.stage) ? "New" : stName(pipeOf(c), colOf(c) || c.stage); }
   /* Fields to save when a contact's Type changes, so the board and the stage stay in step. */
   function kindFields(c, k) {
     var f = { kind: k }, p = k === "seller" ? "seller" : (k ? "buyer" : ""), st = c.stage || "New";
@@ -94,7 +120,7 @@
     else if (["Cold", "Engaged", "Searching", "Consult set", "CMA", "Listed", "Contacted", "Meeting set", "Active"].indexOf(st) >= 0) f.stage = "Nurture";
     return f;
   }
-  function rhythm(c) { if (c.stage === "Past client") return 90; if (c.stage === "Closed") return 14; return RHYTHM[c.temp] || 30; }
+  function rhythm(c) { if (sides(c).some(live)) return RHYTHM[c.temp] || 30; if (c.stage === "Past client") return 90; if (c.stage === "Closed") return 14; return RHYTHM[c.temp] || 30; }
   function cleanTag(v) { v = String(v || "").toLowerCase().trim(); var i = v.indexOf(":"); return i > 0 ? slug(v.slice(0, i)) + ":" + slug(v.slice(i + 1)) : slug(v); }
   function slug(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
   function rank(c) { return (c.stage === "New" ? 0 : 1) * 10 + Math.max(TEMPS.indexOf(c.temp), 0); }
@@ -106,7 +132,7 @@
   function isLead(c) { return c.rel === "Lead" && LEAD_OUT.indexOf(c.stage || "New") < 0; }
   function leadList() { return all().filter(isLead).sort(function (a, b) { return (b.stage === "New" || !b.stage ? 1 : 0) - (a.stage === "New" || !a.stage ? 1 : 0) || (b.added || "").localeCompare(a.added || "") || byPriority(a, b); }); }
   function capw(s) { s = String(s || ""); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
-  function kindLabel(c) { return c.kind ? capw(c.kind) : "No type"; }
+  function kindLabel(c) { var ks = []; sides(c).forEach(function (s) { var k = s.kind && s.kind[0].toUpperCase() + s.kind.slice(1); if (k && ks.indexOf(k) < 0) ks.push(k); }); return ks.join(" + ") || "No type"; }
   function pill(t) { return t ? '<span class="pill ' + esc(t) + '">' + esc(t[0].toUpperCase() + t.slice(1)) + "</span>" : ""; }
   /* The short form for slim rows: 4d late, Today, or the date. */
   function dueShort(c) { if (!c.next) return "No date"; var d = diff(c.next, today()); if (d > 0) return '<span class="late">' + d + "d late</span>"; if (d === 0) return "Today"; return esc(fdate(c.next)); }
@@ -133,12 +159,12 @@
     queue[key] = p; return p;
   }
   function save(id, fields) {
+    var rt = route(id, fields); id = rt.id; fields = rt.fields;
     var c = S.contacts.get(id); if (!c || !S.user) return Promise.resolve();
-    if (STORED[fields.stage]) fields.stage = STORED[fields.stage];
     var prev = {}; Object.keys(fields).forEach(function (k) { prev[k] = c[k]; });
     S.contacts.set(id, Object.assign({}, c, fields)); scheduleRender();
     return chain("c:" + id, function () { return Store.patch(id, fields); }, function () {
-      var cur = S.contacts.get(id); if (cur) S.contacts.set(id, Object.assign({}, cur, prev));
+      var cur = person(id); if (cur) S.contacts.set(id, Object.assign({}, cur, prev));
     }).then(function (data) {
       if (data && !S.pend["c:" + id] && S.contacts.has(id)) { S.contacts.set(id, data); scheduleRender(); }
     });
@@ -146,12 +172,12 @@
   /* Like save(), but resolves true only when the database confirmed the change. Email sending uses this so it never
      sends a message unless the "about to send" note was safely stored first. */
   function patchNow(id, fields) {
+    var rt = route(id, fields); id = rt.id; fields = rt.fields;
     var c = S.contacts.get(id); if (!c || !S.user) return Promise.resolve(false);
-    if (STORED[fields.stage]) fields.stage = STORED[fields.stage];
     var prev = {}; Object.keys(fields).forEach(function (k) { prev[k] = c[k]; });
     S.contacts.set(id, Object.assign({}, c, fields)); scheduleRender();
     return chain("c:" + id, function () { return Store.patch(id, fields); }, function () {
-      var cur = S.contacts.get(id); if (cur) S.contacts.set(id, Object.assign({}, cur, prev));
+      var cur = person(id); if (cur) S.contacts.set(id, Object.assign({}, cur, prev));
     }).then(function (data) {
       if (!data) return false;
       if (!S.pend["c:" + id] && S.contacts.has(id)) { S.contacts.set(id, data); scheduleRender(); }
@@ -587,8 +613,9 @@
   function matchBuyers(q) {
     var out = [], skipped = 0;
     all().forEach(function (c) {
-      if (c.stage === "Dead" || !hasProfile(c)) return;
-      var b = c.buy || {}, score = 0, why = [], bad = false;
+      if (c.stage === "Dead") return;
+      var ps = sides(c).filter(hasProfile), n0 = out.length; if (!ps.length) return;
+      ps.forEach(function (c) { var b = c.buy || {}, score = 0, why = [], bad = false;
       if (q.price) {
         if (b.max && q.price > b.max * 1.05) bad = true;
         else if (b.min && q.price < b.min * 0.8) bad = true;
@@ -598,12 +625,13 @@
         if ((b.types || []).length) { if (b.types.indexOf(q.type) >= 0) { score += 2; why.push(q.type.toLowerCase()); } else bad = true; } else why.push("no type on file");
       }
       if (q.beds && b.beds && Number(b.beds) > q.beds) bad = true;
-      if (bad) { skipped++; return; }
+      if (bad) return;
       if (q.area) { if (b.areas) { if (areaHit(b.areas, q.area)) { score += 3; why.push("area match"); } else why.push("different area"); } else why.push("no area on file"); }
       if (b.pre === "Approved") { score += 1; why.push("pre-approved"); }
       if (b.time === "Now") { score += 1; why.push("ready now"); }
       if (c.temp === "hot") score += 1;
-      out.push({ c: c, score: score, why: why });
+      out.push({ c: c, score: score, why: why }); });
+      if (out.length === n0) skipped++; else if (out.length > n0 + 1) out = out.slice(0, n0).concat(out.slice(n0).sort(function (a, b) { return b.score - a.score; })[0]); /* one row per person */
     });
     out.sort(function (a, b) { return b.score - a.score || byPriority(a.c, b.c); });
     return { rows: out, skipped: skipped };
@@ -621,7 +649,7 @@
     var host = $("#mResults"); if (!host) return;
     var q = { price: money($("#mPrice").value) || 0, area: $("#mArea").value.trim(), type: $("#mType").value, beds: Number($("#mBeds").value) || 0 };
     var r = matchBuyers(q), h = "";
-    var anyProfile = all().some(hasProfile);
+    var anyProfile = all().some(function (c) { return sides(c).some(hasProfile); });
     if (!anyProfile) { host.innerHTML = '<div class="card empty"><p style="margin:0">No buyer profiles yet. Open a contact, tap Add buyer profile, and fill in budget, areas and home type.</p></div>'; return; }
     h += '<div class="sec" style="margin:4px 0"><h2 class="num">' + r.rows.length + (r.rows.length === 1 ? " buyer fits" : " buyers fit") + '</h2><span class="meta num">' + r.skipped + " ruled out</span></div>";
     h += r.rows.slice(0, 40).map(function (m) {
@@ -674,7 +702,7 @@
     function row(s) { s = s || "Unknown"; return rows[s] || (rows[s] = { source: s, leads: 0, mtg: 0, deals: 0, spend: 0 }); }
     all().forEach(function (c) {
       byId[c.id] = c;
-      if (c.added && c.added >= start) { var r = row(c.source); r.leads++; if (FUNNEL_MTG.indexOf(c.stage) >= 0) r.mtg++; }
+      if (c.added && c.added >= start) { var r = row(c.source); r.leads++; if (sides(c).some(function (s) { return FUNNEL_MTG.indexOf(s.stage) >= 0; })) r.mtg++; }
     });
     (S.settings.deals || []).forEach(function (d) { if (d.date >= start) row(byId[d.contact] && byId[d.contact].source).deals++; });
     (S.settings.spend || []).forEach(function (x) { if (x.date >= start) row(x.source).spend += Number(x.amount) || 0; });
@@ -762,7 +790,7 @@
   }
   function spreadGo() {
     var n = Math.max(1, Math.min(200, Math.round(Number(($("#cuPer") || {}).value)) || 1)), plan = spreadPlan(n), jobs = [];
-    plan.forEach(function (x) { var c = S.contacts.get(x[0]); if (c && c.next !== x[1]) jobs.push([x[0], { next: x[1] }]); });
+    plan.forEach(function (x) { var c = person(x[0]); if (c && c.next !== x[1]) jobs.push([x[0], { next: x[1] }]); });
     S.cuPer = n; closeSheet(); toast("Saving " + jobs.length + " dates...");
     saveMany(jobs).then(function () { toast("Spread out: " + n + " a day"); }, function () {});
   }
@@ -795,11 +823,16 @@
   }
 
   /* ---------- Pipeline ---------- */
+  function allSides() { return all().reduce(function (a, c) { return a.concat(sides(c)); }, []); }
+  function alsoText(c) {
+    var con = person(cidOf(c)), o = con ? sides(con).filter(function (s) { return s.id !== c.id && live(s); }) : [], same = o.filter(function (s) { return pipeOf(s) === pipeOf(c); }).length;
+    return o.length ? (same ? same + 1 + " deals" : "also " + (pipeOf(c) === "seller" ? "buying" : "selling")) : "";
+  }
   function pipeCard(c) {
     var p = pipeOf(c);
     var b = c.buy || {}, extra = p === "seller" ? sellerLine(c) : colOf(c) === "Under contract" && c.deal ? c.deal.address + (waived(c) ? "" : " · conditions pending") : (p === "buyer" && (b.min || b.max) ? budgetText(b) : (c.kind === "investor" ? "investor" : ""));
     return '<div class="pc" data-id="' + esc(c.id) + '">' +
-      '<button class="main" type="button" aria-describedby="pipeHow" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + "</span></button></div>";
+      '<button class="main" type="button" aria-describedby="pipeHow" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + (alsoText(c) ? '<span class="also">' + esc(alsoText(c)) + "</span>" : "") + "</span></button></div>";
   }
   document.addEventListener("toggle", function (e) { if (e.target && e.target.id === "unsBox") S.unsOpen = e.target.open; }, true);
   function unsortedList() {
@@ -819,7 +852,7 @@
     if (window.BOARD && window.BOARD.busy()) return; /* never redraw under a card being dragged; it redraws when you let go */
     var p = S.pipe === "seller" ? "seller" : "buyer", def = PIPES[p], by = {}, counts = { buyer: 0, seller: 0 };
     def.stages.forEach(function (s) { by[s] = []; });
-    all().forEach(function (c) { var q = pipeOf(c), col = colOf(c); if (col) { counts[q]++; if (q === p) by[col].push(c); } });
+    allSides().forEach(function (c) { var q = pipeOf(c), col = colOf(c); if (col) { counts[q]++; if (q === p) by[col].push(c); } });
     var h = '<div class="seg" role="group" aria-label="Pipeline">' + ["buyer", "seller"].map(function (k) {
       return '<button type="button" class="segb" data-act="pipe" data-v="' + k + '" aria-pressed="' + (k === p) + '">' + PIPES[k].label + ' <span class="num">' + counts[k] + "</span></button>";
     }).join("") + '<button class="btn small primary" type="button" data-act="pickopen">Add people</button></div>';
@@ -839,7 +872,7 @@
     if (same) { var nb = document.querySelector("#view .board"); nb.style.scrollSnapType = "none"; nb.scrollLeft = left; if (focId) { var fx = nb.querySelector('.pc[data-id="' + CSS.escape(focId) + '"] .main'); if (fx) fx.focus({ preventScroll: true }); } window.BOARD.slide(was); requestAnimationFrame(function () { nb.style.scrollSnapType = ""; }); }
   }
   function moveCard(id, stage) {
-    var c = S.contacts.get(id), p = c && pipeOf(c); if (!p || !colOf(c)) return;
+    var c = person(id), p = c && pipeOf(c); if (!p || !colOf(c)) return;
     if (stage === colOf(c)) return;
     if (stage !== "Past client" && PIPES[p].stages.indexOf(stage) < 0) return;
     if (askFor(c, stage)) { openAsk(id, stage); return; }
@@ -847,8 +880,8 @@
   }
   /* Saves the new stage together with whatever the pop-up collected, in one go. Undo puts all of it back. */
   function commitMove(id, stage, more, undoMore) {
-    var c = S.contacts.get(id), f = Object.assign({ stage: stage }, more || {}), was = {}; if (!c) return;
-    if (stage === "Closed") f.next = addDays(today(), 14);
+    var c = person(id), f = Object.assign({ stage: stage }, more || {}), was = {}; if (!c) return;
+    if (stage === "Closed" && !otherLive(c)) f.next = addDays(today(), 14);
     if (stage === "Under contract" && c.stage === "Closed" && c.deal && c.deal.closed && !more) { /* reopened: stop counting it until it closes again */
       var old = (S.settings.deals || []).filter(function (d) { return d.id === c.deal.rec; })[0];
       f.deal = Object.assign({}, c.deal, { closed: "", rec: "" });
@@ -895,7 +928,7 @@
   function sumCosts() { $("#akTotal").textContent = "Total spent " + cash(spentTotal(readCosts())); }
   /* stage "" means: only edit the details, from the profile. */
   function openAsk(id, stage, back, only) {
-    var c = S.contacts.get(id); if (!c) return; startTasks();
+    var c = person(id); if (!c) return; startTasks();
     var sell = pipeOf(c) === "seller", kind = only || (stage ? askFor(c, stage) : c.deal && c.deal.closed ? "close" : "deal"), who = c.first || nm(c), body, title;
     if (kind === "want") {
       var b = c.buy || {}; A = { kind: kind, types: (b.types || []).slice() };
@@ -951,7 +984,7 @@
     if (e.target.id === "veil") { endAsk(); return; }
     var b = e.target.closest("[data-ask]"); if (!b || !A) return; var k = b.dataset.ask, v = b.dataset.v;
     if (k === "cancel") endAsk();
-    else if (k === "skip") { var id = A.id, st = A.stage; var sk = A.kind === "list" ? blankListing(S.contacts.get(id)) : undefined; endAsk(function () { commitMove(id, st, sk); }); }
+    else if (k === "skip") { var id = A.id, st = A.stage; var sk = A.kind === "list" ? blankListing(person(id)) : undefined; endAsk(function () { commitMove(id, st, sk); }); }
     else if (k === "save") saveAsk();
     else if (k === "addsub") addAskSub();
     else if (k === "addcost") { $("#akCosts").insertAdjacentHTML("beforeend", costRow({})); $("#akCosts").lastElementChild.firstElementChild.focus(); }
@@ -976,7 +1009,7 @@
   }
   function endAsk(then) { var a = A; A = null; closeSheet(); if (then) then(); if (a && a.back) openSheet(a.id); }
   function saveAsk() {
-    var a = A, c = S.contacts.get(a.id), f = {}, undoTask = null; if (!c) { endAsk(); return; }
+    var a = A, c = person(a.id), f = {}, undoTask = null; if (!c) { endAsk(); return; }
     if (a.kind === "want") {
       var lo = money($("#akMin").value), hi = money($("#akMax").value), note = $("#akNote").value.trim();
       if (!lo && !hi && !a.types.length && !note) { toast("Add at least one detail, or tap Skip for now."); return; }
@@ -993,7 +1026,7 @@
       costs = costs.filter(function (x) { return x.amt; }).map(function (x) { return { what: x.what || "Other", amt: x.amt }; });
       var facts = { type: a.type, date: on, address: d0.address || (pipeOf(c) === "seller" && c.listing && c.listing.address) || "", gross: gross, spent: costs }, rid = d0.rec || "d" + Date.now().toString(36);
       if (a.stage) {
-        saveSettings({ deals: list.concat([Object.assign({ id: rid, contact: c.id, name: nm(c) }, facts)]) }); undoTask = function () { dropDeal(rid); };
+        saveSettings({ deals: list.concat([Object.assign({ id: rid, contact: cidOf(c), name: nm(c) }, facts)]) }); undoTask = function () { dropDeal(rid); };
         if (pipeOf(c) === "seller") { var so = soldOffer(c, on), back0 = undoTask; Object.assign(f, so.f); undoTask = function () { back0(); so.undo(); }; }
         f.log = [{ d: today(), t: "Closed: " + (a.type === "listing" ? "sold a listing" : "helped a buyer") + (d0.address ? ", " + d0.address : "") }].concat(c.log || []).slice(0, 60);
         if (!c.kind) f.kind = a.type === "listing" ? "seller" : "buyer";
@@ -1002,7 +1035,7 @@
     } else {
       var addr = $("#akAddr").value.trim(); if (!addr) { toast(a.stage ? "Add the address, or tap Skip for now." : "Add the address."); $("#akAddr").focus(); return; }
       if ($("#akSub").value.trim()) addAskSub(); /* typed but not added yet: keep it */
-      var tid = a.task, name = nm(c) + ": under contract";
+      var tid = a.task, name = nm(c) + ": under contract, " + addr;
       if (TD) {
         if (tid) {
           a.gone.forEach(function (x) { TD.removeSub(tid, x); });
@@ -1018,7 +1051,7 @@
     return row("Gross commission", d.gross ? cash(d.gross) : "Not added yet") + (d.spent || []).map(function (x) { return row(x.what, "-" + cash(x.amt), "sub"); }).join("") + (d.gross && tot ? row("After what you spent", cash(d.gross - tot), "tot") : "");
   }
   function dealInfo(c) {
-    if (pipeOf(c) === "seller") return sellerInfo(c) + pastDeals(c);
+    if (pipeOf(c) === "seller") return sellerInfo(c);
     var d = c.deal, t = dealTask(c), h = "";
     if (!d) h = c.stage === "Under contract" ? '<button class="btn primary" type="button" data-act="dealedit" style="margin:0 8px 10px 0">Add the deal details</button>' : "";
     else {
@@ -1027,12 +1060,12 @@
         (t ? (t.subs || []).filter(function (s) { return !d.closed || !s.done; }).map(function (s) { return '<label class="dsub"><input type="checkbox" data-dsub="' + esc(s.id) + '"' + (s.done ? " checked" : "") + "><span>" + esc(s.title) + "</span></label>"; }).join("") : "") +
         '<div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="dealedit">Edit details</button></div></div>';
     }
-    return h + pastDeals(c);
+    return h;
   }
   /* deals closed before this one stay listed */
   function pastDeals(c) {
-    var d = c.deal;
-    return (S.settings.deals || []).filter(function (r) { return r.contact === c.id && !(d && d.rec && d.rec === r.id); }).map(function (r) { return '<p class="note" style="margin:0 0 8px">' + esc(["Earlier: " + fdate(r.date), r.address, r.gross ? cash(r.gross) + " gross" : ""].filter(Boolean).join(" · ")) + "</p>"; }).join("");
+    var shown = sides(c).map(function (s) { return s.deal && s.deal.rec; });
+    return (S.settings.deals || []).filter(function (r) { return r.contact === c.id && !(r.id && shown.indexOf(r.id) >= 0); }).map(function (r) { return '<p class="note" style="margin:0 0 8px">' + esc(["Earlier: " + fdate(r.date), r.address, r.gross ? cash(r.gross) + " gross" : ""].filter(Boolean).join(" · ")) + "</p>"; }).join("");
   }
 
   /* ---------- sellers ----------
@@ -1183,8 +1216,45 @@
     else if (["Listed", "Under contract", "Closed"].indexOf(col) >= 0) h += '<button class="btn primary" type="button" data-act="dealedit" data-v="list" style="margin:0 8px 10px 0">Add the listing details</button>';
     return h;
   }
+  /* ---------- several deals for one client ---------- */
+  function hasDealData(c) { return !!(c.deal || c.listing || (c.offers || []).length); }
+  function addDeal(cid, kind, quiet) {
+    var c = S.contacts.get(cid); if (!c) return "";
+    if (!pipeOf(c) && !hasDealData(c)) { var k = kindFields(c, kind); if (OFFBOARD.indexOf(k.stage || c.stage) >= 0 || c.stage === "Nurture") k.stage = "Cold"; save(cid, k); return cid; }
+    var was = c.more || [], id = nid("x"); save(cid, { more: was.concat([{ id: id, kind: kind, stage: "Cold", on: today() }]) });
+    if (!quiet) toast((kind === "seller" ? "Selling" : "Buying") + " added for " + nm(c) + ".", function () { S.did = ""; save(cid, { more: (S.contacts.get(cid).more || []).filter(function (m) { return m.id !== id; }) }); });
+    return cid + "~" + id;
+  }
+  /* Taking away the first deal moves the next one into its place. A sale already counted toward the goal stays counted. */
+  function removeDeal(vid) {
+    var v = person(vid), cid = v && cidOf(v), c = cid && S.contacts.get(cid), gone = [], f = {}, was = {}; if (!c || !(c.more || []).length) return;
+    [v.deal && v.deal.task, v.listing && v.listing.task].concat((v.offers || []).reduce(function (a, o) { return a.concat((o.conds || []).map(function (q) { return q.task; })); }, [])).forEach(function (t) { var x = ownTask(t); if (x && !x.done) { TD.remove(t); gone.push(t); } });
+    if (v.did) f.more = c.more.filter(function (m) { return m.id !== v.did; });
+    else { DEAL_KEYS.forEach(function (k) { f[k] = c.more[0][k] == null ? (k === "kind" ? "" : null) : c.more[0][k]; }); f.more = c.more.slice(1); }
+    Object.keys(f).forEach(function (k) { was[k] = c[k] === undefined ? null : c[k]; });
+    S.did = ""; save(cid, f); toast("Deal removed.", function () { save(cid, was); gone.forEach(function (t) { TD.restore(t); }); });
+  }
+  /* Type buttons in the profile. Once a deal is under way, the other side is a new deal, never a replacement. */
+  function setKind(id, k) {
+    var v = person(id), on = v && pipeOf(v), to = k === "seller" ? "seller" : "buyer"; if (!v) return;
+    if (k === v.kind) { if (!v.did && !(v.more || []).length) save(id, kindFields(v, "")); return; }
+    if (on && on !== to && (hasDealData(v) || (colOf(v) || v.stage) !== "Cold")) { S.did = String(addDeal(cidOf(v), k)).split("~")[1] || ""; return; }
+    save(id, kindFields(v, k));
+  }
+  function vid() { return S.sheetId + (S.did ? "~" + S.did : ""); }
+  function dealName(s) {
+    var where = s.listing && s.listing.address || s.deal && s.deal.address || "";
+    return [pipeOf(s) === "seller" ? "Selling" : pipeOf(s) ? "Buying" : "No type", stName(pipeOf(s), colOf(s) || s.stage || "New"), where.split(",")[0]].filter(Boolean).join(" · ");
+  }
+  function dealsBar(c) {
+    var l = sides(c), many = l.length > 1;
+    return (many ? '<div class="chips" role="group" aria-label="Deals">' + l.map(function (s) { return '<button class="chip" type="button" data-act="pickdeal" data-v="' + esc(s.did || "") + '" aria-pressed="' + ((s.did || "") === (S.did || "")) + '">' + esc(dealName(s)) + "</button>"; }).join("") + "</div>" : "") +
+      '<div class="row" style="margin-top:8px">' + (S.addDeal ? '<span class="note">What is it?</span><button class="btn small" type="button" data-act="adddeal" data-v="buyer">Buying</button><button class="btn small" type="button" data-act="adddeal" data-v="seller">Selling</button><button class="btn small" type="button" data-act="adddealask" data-v="">Cancel</button>'
+        : '<button class="btn small" type="button" data-act="adddealask" data-v="1">' + (pipeOf(c) || many ? "Add another deal" : "Add a deal") + "</button>" + (many ? '<button class="btn small" type="button" data-act="rmdeal">Remove this deal</button>' : "")) + "</div>";
+  }
   function addToPipe(id, p) {
-    var c = S.contacts.get(id); if (!c) return;
+    var c = person(id); if (!c) return;
+    if (colOf(c) || hasDealData(c) || (c.more || []).length) { addDeal(id, p, true); return; }
     var f = kindFields(c, p === "seller" ? "seller" : (c.kind === "investor" ? "investor" : "buyer")), st = f.stage || c.stage || "New";
     if (OFFBOARD.indexOf(st) >= 0) f.stage = "Cold";
     save(id, f);
@@ -1200,7 +1270,7 @@
     var host = $("#pkRes"); if (!host) return;
     var p = S.pipe === "seller" ? "seller" : "buyer", q = ($("#pkQ").value || "").trim().toLowerCase(), digits = q.replace(/\D/g, "");
     var l = all().filter(function (c) {
-      if (c.stage === "Dead" || (pipeOf(c) === p && colOf(c))) return false;
+      if (c.stage === "Dead" || sides(c).some(function (s) { return pipeOf(s) === p && colOf(s); })) return false;
       if (!q) return true;
       var hay = (nm(c) + " " + (c.email || "")).toLowerCase();
       return hay.indexOf(q) >= 0 || (digits.length >= 3 && String(c.phone || "").replace(/\D/g, "").indexOf(digits) >= 0);
@@ -1228,8 +1298,8 @@
       if (f.group && !inGroup(c, f.group)) return false;
       if (f.prov && c.province !== f.prov) return false;
       if (f.temp && c.temp !== f.temp) return false;
-      if (f.stage && stageLabel(c) !== f.stage) return false;
-      if (f.kind && c.kind !== f.kind) return false;
+      if (f.stage && !hasStage(c, f.stage)) return false;
+      if (f.kind && !hasKind(c, f.kind)) return false;
       if (f.source && c.source !== f.source) return false;
       if (f.email && !c.email) return false;
       if (f.phone && !c.phone) return false;
@@ -1286,7 +1356,7 @@
     toast("Updating " + ids.length + " contacts...");
     var jobs = [];
     ids.forEach(function (id) {
-      var c = S.contacts.get(id); if (!c) return; var f = {};
+      var c = person(id); if (!c) return; var f = {};
       if (t) { f.temp = t; var cap = addDays(td, RHYTHM[t]); if (!c.next || c.next > cap) f.next = cap; }
       if (k) Object.assign(f, kindFields(c, k === c.kind ? "" : k));
       if (st) f.stage = STORED[st] || st;
@@ -1309,7 +1379,7 @@
     function release() { prevs.forEach(function (p) { var k = "c:" + p[0]; S.pend[k]--; if (!S.pend[k]) delete S.pend[k]; }); }
     return Store.patchMany(items).then(release, function (e) {
       release();
-      prevs.forEach(function (p) { var cur = S.contacts.get(p[0]); if (cur) S.contacts.set(p[0], Object.assign({}, cur, p[1])); });
+      prevs.forEach(function (p) { var cur = person(p[0]); if (cur) S.contacts.set(p[0], Object.assign({}, cur, p[1])); });
       toast("Not saved: " + ((e && (e.message || e.code)) || "unknown error") + ". Check your connection."); scheduleRender();
       throw e;
     });
@@ -1358,20 +1428,21 @@
   }
   /* ---------- actions ---------- */
   function touch(id, kind) {
-    var c = S.contacts.get(id); if (!c) return; var t = today();
+    var c = person(id); if (!c) return; var t = today();
     var label = { talked: "Talked", messaged: "Sent a message", noanswer: "No answer" }[kind];
     var days = kind === "noanswer" ? 3 : rhythm(c), nx = addDays(t, days);
     var f = { lastTouch: t, next: nx, log: [{ d: t, t: label }].concat(c.log || []).slice(0, 60) };
     if (c.stage === "New" && kind !== "noanswer") f.stage = pipeOf(c) ? "Cold" : "Nurture";
     save(id, f); toast(nm(c) + ": next " + fdate(nx));
   }
-  function setStage(id, stage) { var c = S.contacts.get(id); if (!c) return; var f = { stage: stage }; if (stage === "Closed") f.next = addDays(today(), 14); save(id, f); }
-  function logNote(id, text, type) { var c = S.contacts.get(id); if (!c || !text.trim()) return; var t = today(); save(id, { lastTouch: t, log: [{ d: t, t: (type ? type + ": " : "") + text.trim() }].concat(c.log || []).slice(0, 60) }); }
+  function setStage(id, stage) { var c = person(id); if (!c) return; var f = { stage: stage }; if (stage === "Closed" && !otherLive(c)) f.next = addDays(today(), 14); save(id, f); }
+  function logNote(id, text, type) { var c = person(id); if (!c || !text.trim()) return; var t = today(); save(id, { lastTouch: t, log: [{ d: t, t: (type ? type + ": " : "") + text.trim() }].concat(c.log || []).slice(0, 60) }); }
 
   /* ---------- sheet ---------- */
   function chips(name, list, cur, labelFn) { return '<div class="chips" role="group" aria-label="' + esc(name) + '">' + list.map(function (v) { return '<button class="chip" type="button" data-set="' + esc(name) + '" data-v="' + esc(v) + '" aria-pressed="' + (v === cur ? "true" : "false") + '">' + esc(labelFn ? labelFn(v) : v) + "</button>"; }).join("") + "</div>"; }
   function openSheet(id) {
-    var c = S.contacts.get(id); if (!c) return; S.sheetId = id;
+    var v = person(id), c = v && person(cidOf(v)); if (!c) return; S.sheetId = c.id; S.did = v.did || ""; S.addDeal = false;
+    if (!v.did && !colOf(c)) S.did = (sides(c).filter(live)[0] || {}).did || "";
     var cap = function (s) { return s[0].toUpperCase() + s.slice(1); };
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(nm(c)) + '">' +
       '<div class="sheet-top"><h2 id="shName"></h2><button class="btn" type="button" data-act="closesheet">Close</button></div>' +
@@ -1380,10 +1451,10 @@
       '<div class="two" style="margin-top:12px"><label>First name<input class="field" id="shFirst" value="' + esc(c.first) + '"></label><label>Last name<input class="field" id="shLast" value="' + esc(c.last) + '"></label></div>' +
       '<div class="two" style="margin-top:8px"><label>Phone<input class="field" id="shPhone" inputmode="tel" value="' + esc(c.phone) + '"></label><label>Email<input class="field" id="shEmail" inputmode="email" value="' + esc(c.email) + '"></label></div>' +
       '<div class="two" style="margin-top:8px"><label>City<input class="field" id="shCity" value="' + esc(c.city) + '"></label><label>Province<select class="field" id="shProv">' + PROVS.map(function (p) { return "<option" + (p === c.province ? " selected" : "") + ">" + esc(p) + "</option>"; }).join("") + "</select></label></div>" +
-      '<div class="sec-lbl">Stage</div><div id="shStage"></div><div class="sec-lbl">Temperature</div><div id="shTemp"></div><div class="sec-lbl">Type</div><div id="shKind"></div><div class="note" id="shPipe" style="margin-top:6px"></div>' +
+      '<div class="sec-lbl">Deals</div><div id="shDeals"></div><div class="sec-lbl">Stage</div><div id="shStage"></div><div class="sec-lbl">Temperature</div><div id="shTemp"></div><div class="sec-lbl">Type</div><div id="shKind"></div><div class="note" id="shPipe" style="margin-top:6px"></div>' +
       '<div class="sec-lbl">Next follow-up</div><div class="row"><input class="field" style="width:auto" id="shNext" type="date" value="' + esc(c.next) + '"><div id="shQuick" class="row"></div></div><div class="note" id="shLast2"></div>' +
-      '<div class="sec-lbl" id="shDealLbl">Deal</div><div id="shDealInfo"></div><div id="shDeal"></div>' +
-      '<div class="sec-lbl">Buyer profile</div><div id="shBuy"></div>' +
+      '<div class="sec-lbl" id="shDealLbl">Deal</div><div id="shDealInfo"></div><div id="shDeal"></div><div id="shPast"></div>' +
+      '<div class="sec-lbl" id="shBuyLbl">Buyer profile</div><div id="shBuy"></div>' +
       '<div class="sec-lbl">Moments</div><div class="two"><label>Birthday<input class="field" id="shBday" type="date"></label><label>Closed with me<input class="field" id="shClose" type="date"></label></div><div class="note">Birthday year does not matter. These show on Clients the week they happen.</div>' +
       '<div class="sec-lbl">Family</div><div id="shFamily"></div><div class="card stack" style="margin-top:8px"><div class="two"><label>Name<input class="field" id="famName" placeholder="Shveta"></label><label>Relationship<select class="field" id="famRel">' + FAMRELS.map(function (r) { return "<option>" + esc(r) + "</option>"; }).join("") + '</select></label></div><div class="row" style="align-items:flex-end"><label style="flex:1;min-width:0">Birthday<input class="field" id="famBday" type="date"></label><button class="btn" type="button" data-act="addfam">Add</button></div><div class="note">Year does not matter. Their birthdays show on Today the week they happen, with a message to this contact.</div></div>' +
       '<div class="sec-lbl">Email</div><div id="shMail"></div>' +
@@ -1410,7 +1481,7 @@
   var spotMq = window.matchMedia("(min-width: 1180px)"), spotEl = null, spotId = null, spotNotes = {}, spotLogAt = 0;
   function spotOn() { return S.tab === "today" && spotMq.matches; }
   function spotNext() { var l = leadList(); return dueList()[0] || l.filter(function (c) { return !c.stage || c.stage === "New"; })[0] || l[0] || null; }
-  function spotWho() { var c = spotId && S.contacts.get(spotId); if (!c || c.stage === "Dead") { spotId = null; c = spotNext(); } return c; }
+  function spotWho() { var c = spotId && person(spotId); if (!c || c.stage === "Dead") { spotId = null; c = spotNext(); } return c; }
   function spotCard(c) {
     var how = '<button class="btn" type="button" data-act="act" data-id="' + esc(c.id) + '" aria-haspopup="dialog">';
     return '<section class="card spotn" aria-label="Next person to reach"><div class="spot-top"><span class="spot-eye">Next up</span><span class="cr">' + dueText(c) + "</span></div><h2>" + esc(nm(c)) + '</h2><p class="act-sub">' + esc(kindLabel(c)) + " &middot; " + esc(stageLabel(c)) + '</p><div class="spot-go">' +
@@ -1439,7 +1510,7 @@
   if (spotMq.addEventListener) spotMq.addEventListener("change", onSpotMq); else if (spotMq.addListener) spotMq.addListener(onSpotMq);
   /* ---------- the action modal: tap a lead or a due row, then do the thing ---------- */
   function openAct(id) {
-    var c = S.contacts.get(id); if (!c) return; S.sheetId = "__act"; S.actId = id;
+    var c = person(id); if (!c) return; S.sheetId = "__act"; S.actId = id;
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet act" role="dialog" aria-modal="true" aria-labelledby="actName" tabindex="-1">' +
       '<div class="act-top"><span id="actAv"></span><div class="dh"><h2 id="actName"></h2><p class="act-sub" id="actSub"></p></div><button class="btn" type="button" data-act="closesheet">Close</button></div>' +
       actBody(id) + "</div></div>";
@@ -1449,7 +1520,7 @@
   }
   /* Updates only what can change (name, status, contact buttons); never the boxes you are typing in. */
   function refreshAct() {
-    var c = S.contacts.get(S.actId); if (!c) { closeSheet(); return; }
+    var c = person(S.actId); if (!c) { closeSheet(); return; }
     if (!$("#actName")) return;
     $("#actAv").innerHTML = avatar(c);
     $("#actName").textContent = nm(c);
@@ -1467,41 +1538,42 @@
     }
   }
   function saveActContact() {
-    var c = S.contacts.get(S.actId); if (!c) return;
+    var c = person(S.actId); if (!c) return;
     var pi = $("#actPhone"), ei = $("#actEmail"), f = {}, tags = (c.tags || []).slice();
     if (pi && pi.value.trim()) { var ph = normPhone(pi.value); if (ph.replace(/\D/g, "").length < 10) { toast("Check the phone number"); pi.focus(); return; } f.phone = ph; if (tags.indexOf("ch:phone") < 0) tags.push("ch:phone"); }
     if (ei && ei.value.trim()) { var em = ei.value.trim().toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { toast("Check the email"); ei.focus(); return; } f.email = em; if (tags.indexOf("ch:email") < 0) tags.push("ch:email"); }
     if (!f.phone && !f.email) { toast("Type a phone or an email"); var fx = pi || ei; if (fx) fx.focus(); return; }
     f.tags = tags; save(c.id, f); toast("Saved");
   }
-  function closeSheet() { S.sheetId = null; S.actId = null; S.confirmDelete = false; $("#sheetHost").innerHTML = ""; scheduleRender(); }
+  function closeSheet() { S.sheetId = null; S.did = ""; S.addDeal = false; S.actId = null; S.confirmDelete = false; $("#sheetHost").innerHTML = ""; scheduleRender(); }
   function refreshSheetParts() {
-    var c = S.contacts.get(S.sheetId); if (!c || !$("#shStage")) return;
+    var c = person(S.sheetId); if (!c || !$("#shStage")) return;
     var cap = function (s) { return s[0].toUpperCase() + s.slice(1); };
     $("#shName").textContent = nm(c);
     $("#shReach").innerHTML = reachRow(c);
-    var pp = pipeOf(c), cl = colOf(c);
-    $("#shStage").innerHTML = chips("stage", pp ? PIPES[pp].stages.concat(["Nurture", "Past client", "Dead"]) : ["New", "Nurture", "Past client", "Dead"], cl || c.stage, function (v) { return stName(pp, v); });
-    $("#shPipe").textContent = pp ? (cl ? "On the " + PIPES[pp].label + " board, " + stName(pp, cl) + "." : "Not on the board right now (" + (c.stage || "New") + ").") : "Pick Buyer, Seller or Investor to put this contact on a board.";
+    var v = person(vid()); if (!v) { S.did = ""; v = c; }
+    var pp = pipeOf(v), cl = colOf(v), db = dealsBar(c), dbh = $("#shDeals"); if (dbh.dataset.sig !== db) { dbh.dataset.sig = db; dbh.innerHTML = db; }
+    $("#shStage").innerHTML = chips("stage", pp ? PIPES[pp].stages.concat(v.did ? ["Past client"] : ["Nurture", "Past client", "Dead"]) : ["New", "Nurture", "Past client", "Dead"], cl || v.stage, function (v) { return stName(pp, v); });
+    $("#shPipe").textContent = pp ? (cl ? "On the " + PIPES[pp].label + " board, " + stName(pp, cl) + "." : "Not on the board right now (" + (v.stage || "New") + ").") : "Pick Buyer, Seller or Investor to put this contact on a board.";
     $("#shTemp").innerHTML = chips("temp", TEMPS, c.temp, cap);
-    $("#shKind").innerHTML = chips("kind", KINDS, c.kind, cap);
+    $("#shKind").innerHTML = chips("kind", KINDS, v.kind, cap);
     var nx = $("#shNext"); if (nx && nx !== document.activeElement) nx.value = c.next || "";
-    refreshBuy(c); refreshFamily(c);
+    refreshBuy(v); $("#shBuyLbl").hidden = $("#shBuy").hidden = pp === "seller" && !v.buy; refreshFamily(c);
     var bd = $("#shBday"); if (bd && bd !== document.activeElement) bd.value = mmdd(c.birthday) ? "2000-" + mmdd(c.birthday) : "";
     var cl = $("#shClose"); if (cl && cl !== document.activeElement) cl.value = c.closeDate || "";
     $("#shQuick").innerHTML = [["+2d", 2], ["+1w", 7], ["+1m", 30], ["+3m", 90]].map(function (q) { return '<button class="btn small" type="button" data-act="quick" data-n="' + q[1] + '">' + q[0] + "</button>"; }).join("");
     $("#shLast2").textContent = c.lastTouch ? "Last touch " + fdate(c.lastTouch) + ". " + (c.next ? diff(today(), c.next) + " days until next." : "") : "No touches logged yet.";
     $("#shTags").innerHTML = (c.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '<button type="button" data-act="rmtag" data-t="' + esc(t) + '" aria-label="Remove tag ' + esc(t) + '">&times;</button></span>'; }).join("") || '<span class="note">No tags</span>';
     $("#shLog").innerHTML = (c.log || []).map(function (l) { return '<div class="logrow"><span class="d">' + esc(fdate(l.d)) + "</span><span>" + esc(l.t) + "</span></div>"; }).join("") || '<span class="note">Nothing logged yet.</span>';
-    startTasks(); var di = dealInfo(c), dh = $("#shDealInfo"); if (dh.dataset.sig !== di) { dh.dataset.sig = di; dh.innerHTML = di; }
-    $("#shDeal").innerHTML = c.deal && c.deal.closed ? "" : '<button class="btn" type="button" data-act="dealmode">Mark ' + (pp === "seller" ? "sold" : "closed") + "</button>"; $("#shDealLbl").textContent = pp === "seller" ? "Listing and offers" : "Deal"; reconcile(c);
+    startTasks(); $("#shPast").innerHTML = pastDeals(c); var di = dealInfo(v), dh = $("#shDealInfo"); if (dh.dataset.sig !== di) { dh.dataset.sig = di; dh.innerHTML = di; }
+    $("#shDeal").innerHTML = v.deal && v.deal.closed ? "" : '<button class="btn" type="button" data-act="dealmode">Mark ' + (pp === "seller" ? "sold" : "closed") + "</button>"; $("#shDealLbl").textContent = pp === "seller" ? "Listing and offers" : "Deal"; reconcile(v);
     $("#shOther").innerHTML = "Source: " + esc(c.source || "none") + (c.added ? " | Added " + esc(fdate(c.added)) : "") + (c.other ? "<br>Other numbers and emails: " + esc(c.other) : "") + (c.flags ? "<br>Flags: " + esc(c.flags) : "");
     updateWa();
     if (window.CDMailUI && $("#shMail")) window.CDMailUI.contactPart(c);
     $("#shDanger").innerHTML = S.confirmDelete ? '<button class="btn danger" type="button" data-act="delnow">Delete forever</button><button class="btn" type="button" data-act="delcancel">Keep</button>' : '<button class="btn" type="button" data-act="dead">Move to Dead</button><button class="btn danger" type="button" data-act="delask">Delete</button>';
   }
   function sheetChange(e) {
-    var id = S.sheetId, c = S.contacts.get(id); if (!c) return; var t = e.target, f = {};
+    var id = vid(), c = person(id); if (!c) return; var t = e.target, f = {};
     if (t.dataset && t.dataset.fam) {
       var row = t.closest(".famrow"), fid = row && row.dataset.fid, k = t.dataset.fam;
       f.family = (c.family || []).map(function (m) { if (m.id !== fid) return m; var n = Object.assign({}, m); if (k === "name") n.name = t.value.trim() || m.name; else if (k === "rel") n.rel = t.value; else n.birthday = t.value ? t.value.slice(5) : ""; return n; });
@@ -1550,7 +1622,7 @@
 
   /* What email.js (the Gmail sending part) is allowed to use. */
   window.CDApp = { osStats: osStats, osText: osText, S: S, $: $, esc: esc, toast: toast, today: today, addDays: addDays, fdate: fdate, nm: nm, greetName: greetName, all: all, opt: opt, chips: chips,
-    TEMPS: TEMPS, KINDS: KINDS, PROVS: PROVS, ALL_STAGES: ALL_STAGES, stageLabel: stageLabel, save: save, saveMany: saveMany, saveSettings: saveSettings, patchNow: patchNow,
+    TEMPS: TEMPS, KINDS: KINDS, PROVS: PROVS, ALL_STAGES: ALL_STAGES, stageLabel: stageLabel, sides: sides, buySide: buySide, save: save, saveMany: saveMany, saveSettings: saveSettings, patchNow: patchNow,
     render: scheduleRender, closeSheet: closeSheet, openSheet: function (id) { openSheet(id); }, addContact: addContact,
     normPhone: normPhone, fphone: fphone, slug: slug, PROV_TAG: PROV_TAG, SOURCES: SOURCES, BTYPES: BTYPES, BTIMES: BTIMES, BPRE: BPRE, money: money, budgetText: budgetText, openLists: function (f) { S.f = Object.assign({ q: "", prov: "", temp: "", stage: "", kind: "", source: "", tag: "", email: false, phone: false, consent: "", group: "", limit: 60 }, f || {}); setTab("lists"); } };
 
@@ -1559,19 +1631,19 @@
     var el = e.target.closest("[data-open],[data-act],[data-set],[data-tab]"); if (!el) return;
     if (el.dataset.tab) { setTab(el.dataset.tab); return; }
     if (el.dataset.open) { openSheet(el.dataset.open); return; }
-    if (el.dataset.set) { var id = S.sheetId, k = el.dataset.set, v = el.dataset.v; if (k === "stage") { var sc = S.contacts.get(id), sl = colOf(sc); if (v === sl) return; if (askFor(sc, v)) openAsk(id, v, true); else if (sl === "Closed" && v === "Under contract") commitMove(id, v); else setStage(id, v); } else if (k === "temp") { var c = S.contacts.get(id), cap = addDays(today(), RHYTHM[v]), f = { temp: v }; if (!c.next || c.next > cap) f.next = cap; save(id, f); } else if (k === "kind") { var kc = S.contacts.get(id); save(id, kindFields(kc, v === kc.kind ? "" : v)); } else if (k === "btype") { var bb = readBuy(S.contacts.get(id)), ti = bb.types.indexOf(v); if (ti >= 0) bb.types.splice(ti, 1); else bb.types.push(v); save(id, { buy: bb }); } else if (k === "bpre") { var bp = readBuy(S.contacts.get(id)); bp.pre = bp.pre === v ? "" : v; save(id, { buy: bp }); } return; }
+    if (el.dataset.set) { var id = vid(), k = el.dataset.set, v = el.dataset.v; if (k === "stage") { var sc = person(id), sl = colOf(sc); if (v === sl) return; if (askFor(sc, v)) openAsk(id, v, true); else if (sl === "Closed" && v === "Under contract") commitMove(id, v); else setStage(id, v); } else if (k === "temp") { var c = person(id), cap = addDays(today(), RHYTHM[v]), f = { temp: v }; if (!c.next || c.next > cap) f.next = cap; save(id, f); } else if (k === "kind") { setKind(id, v); } else if (k === "btype") { var bb = readBuy(person(id)), ti = bb.types.indexOf(v); if (ti >= 0) bb.types.splice(ti, 1); else bb.types.push(v); save(id, { buy: bb }); } else if (k === "bpre") { var bp = readBuy(person(id)); bp.pre = bp.pre === v ? "" : v; save(id, { buy: bp }); } return; }
     var a = el.dataset.act, id2 = el.dataset.id;
     if (a === "backup") exportBackup();
     else if (a === "match") openMatch();
     else if (a === "addfam") {
-      var fc = S.contacts.get(S.sheetId), fnm = $("#famName").value.trim(); if (!fc) return;
+      var fc = person(S.sheetId), fnm = $("#famName").value.trim(); if (!fc) return;
       if (!fnm) { toast("Add a name"); return; }
       save(fc.id, { family: (fc.family || []).concat([{ id: "f" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name: fnm, rel: $("#famRel").value, birthday: $("#famBday").value ? $("#famBday").value.slice(5) : "" }]) });
       $("#famName").value = ""; $("#famBday").value = ""; toast("Family member added");
     }
-    else if (a === "delfam") { var dc = S.contacts.get(S.sheetId); if (dc) save(dc.id, { family: (dc.family || []).filter(function (m) { return m.id !== el.dataset.fid; }) }); }
-    else if (a === "addbuy") { var abc = S.contacts.get(S.sheetId); if (abc) save(abc.id, { buy: { min: "", max: "", areas: "", types: [], beds: "", time: "", pre: "", must: "" } }); }
-    else if (a === "momentdone") { var mc = S.contacts.get(id2); if (mc) { var mt = today(); save(id2, { moments: (mc.moments || []).concat([el.dataset.key]), lastTouch: mt, log: [{ d: mt, t: el.dataset.kind === "birthday" ? "Birthday wishes sent" : (el.dataset.kind === "familybday" ? "Family birthday wishes sent (" + el.dataset.name + ")" : "Home anniversary message sent") }].concat(mc.log || []).slice(0, 60) }); toast("Logged for " + nm(mc)); } }
+    else if (a === "delfam") { var dc = person(S.sheetId); if (dc) save(dc.id, { family: (dc.family || []).filter(function (m) { return m.id !== el.dataset.fid; }) }); }
+    else if (a === "addbuy") { var abc = person(vid()); if (abc) save(abc.id, { buy: { min: "", max: "", areas: "", types: [], beds: "", time: "", pre: "", must: "" } }); }
+    else if (a === "momentdone") { var mc = person(id2); if (mc) { var mt = today(); save(id2, { moments: (mc.moments || []).concat([el.dataset.key]), lastTouch: mt, log: [{ d: mt, t: el.dataset.kind === "birthday" ? "Birthday wishes sent" : (el.dataset.kind === "familybday" ? "Family birthday wishes sent (" + el.dataset.name + ")" : "Home anniversary message sent") }].concat(mc.log || []).slice(0, 60) }); toast("Logged for " + nm(mc)); } }
     else if (a === "period") { S.period = el.dataset.v; render(); }
     else if (a === "addspend") {
       var amt = Number(String($("#spAmount").value).replace(/[$,\s]/g, ""));
@@ -1589,7 +1661,7 @@
     else if (a === "talked" || a === "messaged" || a === "noanswer") { if (spotBusy(el)) return; var inSpot = spotEl && spotEl.contains(el); touch(id2, a); if (inSpot) spotLogged(); if (S.sheetId === "__act") closeSheet(); }
     else if (a === "later") { if (spotBusy(el)) return; var inSp = spotEl && spotEl.contains(el); save(id2, { next: addDays(today(), 7) }); toast("Moved to next week"); if (inSp) spotLogged(); if (S.sheetId === "__act") closeSheet(); }
     else if (a === "act") { if (spotOn()) pickSpot(id2); else openAct(id2); }
-    else if (a === "acttype") { var ac = S.contacts.get(S.actId); if (ac) save(ac.id, kindFields(ac, el.dataset.v)); }
+    else if (a === "acttype") { var ac = person(S.actId); if (ac) save(ac.id, kindFields(ac, el.dataset.v)); }
     else if (a === "actnote") { var ni = $("#actNote"); if (S.actId && ni && ni.value.trim()) { logNote(S.actId, ni.value, "Note"); ni.value = ""; toast("Note added"); } else if (ni) ni.focus(); }
     else if (a === "actprofile") { var pid = S.actId; closeSheet(); if (pid) openSheet(pid); }
     else if (a === "actcontact") saveActContact();
@@ -1609,20 +1681,24 @@
     else if (a === "deldeal") { saveSettings({ deals: (S.settings.deals || []).filter(function (d) { return d.id !== id2; }) }); }
     else if (a === "closesheet") closeSheet();
     else if (a === "quick") { save(S.sheetId, { next: addDays(today(), Number(el.dataset.n)) }); }
-    else if (a === "addtag") { var inp = $("#shTagIn"), tg = cleanTag(inp.value); var c3 = S.contacts.get(S.sheetId); if (tg && (c3.tags || []).indexOf(tg) < 0) save(S.sheetId, { tags: (c3.tags || []).concat([tg]) }); inp.value = ""; }
-    else if (a === "rmtag") { var c4 = S.contacts.get(S.sheetId); save(S.sheetId, { tags: (c4.tags || []).filter(function (x) { return x !== el.dataset.t; }) }); }
+    else if (a === "addtag") { var inp = $("#shTagIn"), tg = cleanTag(inp.value); var c3 = person(S.sheetId); if (tg && (c3.tags || []).indexOf(tg) < 0) save(S.sheetId, { tags: (c3.tags || []).concat([tg]) }); inp.value = ""; }
+    else if (a === "rmtag") { var c4 = person(S.sheetId); save(S.sheetId, { tags: (c4.tags || []).filter(function (x) { return x !== el.dataset.t; }) }); }
     else if (a === "addlog") { var li = $("#shLogIn"); logNote(S.sheetId, li.value, $("#shLogType").value); li.value = ""; }
-    else if (a === "dealedit") openAsk(S.sheetId, "", true, el.dataset.v);
-    else if (a === "dealmode") openAsk(S.sheetId, "Closed", true);
+    else if (a === "dealedit") openAsk(vid(), "", true, el.dataset.v);
+    else if (a === "dealmode") openAsk(vid(), "Closed", true);
+    else if (a === "pickdeal") { S.did = el.dataset.v; refreshSheetParts(); }
+    else if (a === "adddealask") { S.addDeal = !!el.dataset.v; refreshSheetParts(); }
+    else if (a === "adddeal") { S.addDeal = false; S.did = String(addDeal(S.sheetId, el.dataset.v)).split("~")[1] || ""; refreshSheetParts(); }
+    else if (a === "rmdeal") { removeDeal(vid()); refreshSheetParts(); }
     else if (a === "pipe") { S.pipe = el.dataset.v === "seller" ? "seller" : "buyer"; try { localStorage.setItem("cd.pipe", S.pipe); } catch (e) {} render(); }
     else if (a === "pickopen") openPick();
     else if (a === "bell") openNews();
-    else if (a === "pkadd") { var pc0 = S.contacts.get(id2); addToPipe(id2, S.pipe); toast("Added to " + PIPES[S.pipe].label + (pc0 ? ": " + nm(pc0) : "")); }
-    else if (a === "settype") { var sc = S.contacts.get(id2); if (sc) save(id2, kindFields(sc, el.dataset.v)); }
+    else if (a === "pkadd") { var pc0 = person(id2); addToPipe(id2, S.pipe); toast("Added to " + PIPES[S.pipe].label + (pc0 ? ": " + nm(pc0) : "")); }
+    else if (a === "settype") { var sc = person(id2); if (sc) save(id2, kindFields(sc, el.dataset.v)); }
     else if (a === "dead") { save(S.sheetId, { stage: "Dead" }); toast("Moved to Dead"); closeSheet(); }
     else if (a === "delask") { S.confirmDelete = true; refreshSheetParts(); }
     else if (a === "delcancel") { S.confirmDelete = false; refreshSheetParts(); }
-    else if (a === "delnow") { var did = S.sheetId, old = S.contacts.get(did); S.contacts.delete(did); chain("c:" + did, function () { return Store.remove(did).then(function () { toast("Deleted"); }); }, function () { if (old) S.contacts.set(did, old); }); closeSheet(); }
+    else if (a === "delnow") { var did = S.sheetId, old = person(did); S.contacts.delete(did); chain("c:" + did, function () { return Store.remove(did).then(function () { toast("Deleted"); }); }, function () { if (old) S.contacts.set(did, old); }); closeSheet(); }
     else if (a === "createlead") createLead();
   });
   document.addEventListener("change", function (e) {
@@ -1650,21 +1726,21 @@
     else if (t.id === "mPrice" || t.id === "mArea") { clearTimeout(qTimer); qTimer = setTimeout(renderMatchResults, 150); }
   });
   document.addEventListener("change", function (e) {
-    var t = e.target, c = t.dataset && t.dataset.dsub && S.contacts.get(S.sheetId); if (c && c.deal) TD.toggleSub(c.deal.task, t.dataset.dsub, t.checked);
-    c = t.dataset && S.contacts.get(S.sheetId); if (c && t.dataset.litem) tickListing(c, +t.dataset.litem, t.checked); else if (c && t.dataset.ocond) tickCond(c, +t.dataset.ocond, t.checked);
+    var t = e.target, c = t.dataset && t.dataset.dsub && person(vid()); if (c && c.deal) TD.toggleSub(c.deal.task, t.dataset.dsub, t.checked);
+    c = t.dataset && person(vid()); if (c && t.dataset.litem) tickListing(c, +t.dataset.litem, t.checked); else if (c && t.dataset.ocond) tickCond(c, +t.dataset.ocond, t.checked);
   });
   /* Pipeline: board.js moves the card on screen, this saves it. */
   if (window.BOARD) Object.assign(window.BOARD.api, {
     slot: function (id, stage) { /* where the card will sort to in that column */
-      var c = S.contacts.get(id), p = c && pipeOf(c); if (!c) return 0; var me = Object.assign({}, c, { stage: stage });
-      return all().filter(function (x) { return x.id !== id && pipeOf(x) === p && colOf(x) === stage; }).concat([me]).sort(byPriority).indexOf(me);
+      var c = person(id), p = c && pipeOf(c); if (!c) return 0; var me = Object.assign({}, c, { stage: stage });
+      return allSides().filter(function (x) { return x.id !== id && pipeOf(x) === p && colOf(x) === stage; }).concat([me]).sort(byPriority).indexOf(me);
     },
-    move: moveCard, asks: function (id, stage) { return !!askFor(S.contacts.get(id), stage); }, done: scheduleRender
+    move: moveCard, asks: function (id, stage) { return !!askFor(person(id), stage); }, done: scheduleRender
   });
   /* Without a mouse or finger: Shift and an arrow key moves the card you are on. */
   document.addEventListener("keydown", function (e) {
     if (!e.shiftKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !e.target.closest) return;
-    var pc = e.target.closest(".board .pc[data-id]"), c = pc && S.contacts.get(pc.dataset.id); if (!c) return;
+    var pc = e.target.closest(".board .pc[data-id]"), c = pc && person(pc.dataset.id); if (!c) return;
     var st = PIPES[pipeOf(c)].stages.concat(["Past client"]), to = st[st.indexOf(colOf(c)) + (e.key === "ArrowRight" ? 1 : -1)]; if (!to) return;
     e.preventDefault(); moveCard(c.id, to);
   });
@@ -1756,7 +1832,7 @@
       var m = new Map(); res.contacts.forEach(function (r) { m.set(r.id, r); });
       Object.keys(S.pend).forEach(function (k) {
         if (k.indexOf("c:") !== 0) return; var id = k.slice(2);
-        if (S.contacts.has(id)) m.set(id, S.contacts.get(id)); else m.delete(id);
+        if (S.contacts.has(id)) m.set(id, person(id)); else m.delete(id);
       });
       S.contacts = m;
       if (res.settings && !S.pend.settings && (res.settings.rev || 0) >= (S.settings.rev || 0)) S.settings = Object.assign({}, DEFAULT_SETTINGS, res.settings);

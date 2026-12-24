@@ -262,7 +262,7 @@ window.TALL = (function () {
   function drawToday(root, M, o) {
     root.textContent = ""; root.classList.toggle("compact", !!o.compact);
     var mx = o.max || LIST_MAX;
-    var shown = M.list.filter(function (it) { return !filter || it.src === filter; });
+    var shown = M.list.filter(function (it) { return (!filter || it.src === filter) && it.src !== o.skip; });
     var head = h("div", { class: "tl-h" }, [h("h2", {}, [h("span", { class: "tl-hi", html: SVG.flag }), o.title || "Today", h("span", { class: "tl-cn tn" + (M.open ? "" : " zero"), text: String(M.open) })])]);
     if (o.link) head.appendChild(h("a", { class: "tl-more", href: o.link }, [o.linkText || "Open Tasks", ic("go")]));
     if (!o.bare) root.appendChild(head); else root.classList.add("bare");

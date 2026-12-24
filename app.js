@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.12.2";
+  var APP_VERSION = "2.13.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,12 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.13.0", date: "2026-12-24", title: "Home: pillars and calendar first", items: [
+      "Home now leads with your five pillars and your calendar. Events and tasks share one list, two lines each.",
+      "The big contact card is gone. People to reach is a short list with a call button on each row.",
+      "Tap a person on Home to get the same box as on Clients: call, WhatsApp, how it went, type and a note.",
+      "Fixed: calendar events on Tasks > Today were squeezed into a thin column on phones."
+    ] },
     { v: "2.12.2", date: "2026-12-24", title: "Home opens first", items: [
       "The app always opens on Home, also right after you sign in.",
       "The unsubscribe link in mass emails works."

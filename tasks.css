@@ -166,7 +166,7 @@ small.flash{margin-top:2px}
 .pill{min-height:36px;padding:0 18px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:15px;font-weight:600;cursor:pointer}
 
 .cal-card{padding:14px 10px 12px;border-radius:20px;background:var(--card);display:flex;flex-direction:column;gap:12px}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px 0}
+.cal:not([class*="tl-"]){display:grid;grid-template-columns:repeat(7,1fr);gap:4px 0}
 .dh{font-size:11px;font-weight:600;text-align:center;color:var(--label2);padding-bottom:2px}
 .cell{width:100%;max-width:44px;aspect-ratio:1;margin:0 auto;border-radius:50%;border:0;background:transparent;font-size:17px;color:var(--label);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;cursor:pointer;font-variant-numeric:tabular-nums;line-height:1.05}
 .cell small{font-size:9px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;color:var(--label2)}

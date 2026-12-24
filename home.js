@@ -1,10 +1,10 @@
-/* Home: today's five, what must get done, and where the business stands.
+/* Home: your five pillars, the day's calendar and tasks, today's five people, and where the business stands.
    Reads your contacts, your calendar, your tasks and Claude's tasks. The only things it saves are the ones you tap:
    a call outcome (Talked / Messaged / No answer / Later), a note, a contact type, a task tick, or a task you add. */
 (function () {
   "use strict";
   var Store = window.CDStore, CRM = window.CRM, TD = window.TDAY, Stats = window.CDStats, DAY = window.CDDay;
-  var TZ = "America/Edmonton", CACHE = "cd.home2", FIVE = 5, WIDE = "(min-width: 1180px)";
+  var TZ = "America/Edmonton", CACHE = "cd.home2", FIVE = 5;
   /* Log entries that mean you actually reached out to someone today. A note or a bulk email does not count. */
   var TOUCH = /^(Talked|Sent a message|No answer|Call:|Text:|WhatsApp:|Meeting:|Email:)/;
   var WORDS = ["zero", "one", "two", "three", "four", "five"];
@@ -43,13 +43,12 @@
   function clock(ms) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ms)).replace(/\./g, "").toUpperCase(); } catch (e) { return ""; } }
   function fdate(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }); }
   function pct(x, total) { return total > 0 ? Math.min(100, Math.round(x * 100 / total)) : 0; }
-  function wide() { return !!(window.matchMedia && window.matchMedia(WIDE).matches); }
   function who(c) { return CRM.nm(c); }
 
   /* ---------- state ---------- */
   var S = { contacts: null, rows: [], done: [], dueN: 0, temps: null, deals: null, stats: null, goals: null, posts: [], main: null, plan: [], settings: {},
     live: false, status: "load", at: null, saved: false, loadedAt: 0, busy: false,
-    sheetId: null, selId: null, filter: null, view: "all", order: [], notes: {} };
+    sheetId: null, order: [], notes: {}, add: {} };
   var els = {}, toastTimer = null, raf = 0, lastFocus = null;
 
   /* Who you already reached today, in the order you did it (order is kept for this visit). */
@@ -107,32 +106,11 @@
     } catch (e) {}
   }
 
-  /* ---------- the next thing ---------- */
-  function hhmm(m) { return pad(Math.floor(m / 60)) + ":" + pad(m % 60); }
-  /* What is happening, else what starts within the hour, else the first thing still open (with "Then ..." for the next timed thing).
-     Returns null when there is nothing but people to reach: those are already at the top of the page. */
-  function pickNext(M) {
-    var nw = M.now, t = M.nextTimed, f = M.firstOpen, then = null;
-    if (nw) return { mode: "now", eye: "Happening now", title: nw.title, meta: [nw.text, nw.loc].filter(Boolean).join(" · "), cta: "tasks" };
-    function timed(x) {
-      var d = x.min - M.nm, when = d <= 0 ? "Starting now" : d < 60 ? "Next up in " + d + " min" : "Next up · " + TD.fmt12(hhmm(x.min));
-      return { mode: "next", eye: when, title: x.title, meta: x.src === "me" ? "Your task · " + x.text  : x.text, cta: x.src === "me" ? "done"  : "tasks", id: x.id };
-    }
-    if (t && (t.min - M.nm <= 60 || !f)) return timed(t);
-    if (!f) return null;
-    if (t) then = "Then " + TD.fmt12(hhmm(t.min)) + " · " + t.title;
-    var r;
-    if (f.src === "me") r = { mode: "task", eye: f.late ? "Still open from " + fdate(f.carried) : "On your list", title: f.title, meta: "Your task", cta: "done", id: f.id };
-    else if (f.src === "cl") r = { mode: "task", eye: f.state === "doing" ? "You are on this" : "Next on your plan", title: f.title, meta: "From Claude" + (f.mins ? " · about " + f.mins + " min" : ""), cta: S.rows.length && /warmest|call or whatsapp/i.test(f.full || f.title) ? "list" : "board" };
-    else r = { mode: "task", eye: "Your five pillars", title: "Pillar habits", meta: f.prog.done + " of " + f.prog.total + " done today", cta: "pillars" };
-    r.then = then; return r;
-  }
-
   /* ---------- today's five ---------- */
   /* The people in today's slots: the ones already reached, then the next ones due. */
   function slots() {
     var open = S.rows.slice(0, Math.max(0, FIVE - S.done.length));
-    return { open: open, lead: open[0] || null, all: S.done.concat(open) };
+    return { open: open, all: S.done.concat(open) };
   }
   function statusLine(c) {
     var td = CRM.today(), late = c.next && c.next < td ? CRM.diff(c.next, td) : 0;
@@ -186,48 +164,13 @@
     if (S.status === "err") els.alert.appendChild(h("div", { class: "hm-warn", role: "alert" }, [h("span", { text: S.at ? "Offline. You are looking at your last saved copy." : "Can't reach your data right now." }), h("button", { type: "button", id: "hmRetry", text: "Try again" })]));
   }
 
-  /* ---------- happening now, and next on your plan ---------- */
-  function ctas(x) {
-    var row = h("div", { class: "hm-cta" });
-    function link(href, text, pri) { return h("a", { class: "hm-btn" + (pri ? " pri" : ""), href: href }, [text]); }
-    if (x.cta === "done") { row.appendChild(h("button", { class: "hm-btn pri", type: "button", "data-done": x.id }, [ico("check"), "Mark done"])); row.appendChild(link("#hmToday", "See all tasks")); }
-    else if (x.cta === "list") row.appendChild(link("#hmReach", "See who to call", true));
-    else if (x.cta === "board") { row.appendChild(link("tasks.html#board", "Open on the Board", true)); row.appendChild(link("#hmToday", "See all tasks")); }
-    else if (x.cta === "pillars") { row.appendChild(link("#hmPillars", "Open the five pillars", true)); row.appendChild(link("#hmToday", "See all tasks")); }
-    else if (x.cta === "today") row.appendChild(link("#hmToday", "See today's list", true));
-    else row.appendChild(link("tasks.html#today", "Open today", true));
-    return row;
-  }
-  function planCard(el, x) {
-    el.textContent = ""; el.hidden = !x; if (!x) return;
-    el.appendChild(h("div", { class: "hm-plan-t" }, [h("p", { class: "hm-eye", text: x.eye }), h("p", { class: "hm-pt", text: x.title }), x.meta ? h("p", { class: "hm-pm", text: x.meta }) : null, x.then ? h("p", { class: "hm-pm", text: x.then }) : null]));
-    el.appendChild(ctas(x));
-  }
-  function renderNext(M) {
-    var x = pickNext(M), now = x && x.mode === "now";
-    planCard(els.now, now ? x : null);
-    planCard(els.planA, now ? null : x);
-    planCard(els.planB, now ? null : x);
+  /* ---------- happening now ---------- */
+  function renderNow(M) {
+    var el = els.now, x = M.now; el.textContent = ""; el.hidden = !x; if (!x) return;
+    el.appendChild(h("div", { class: "hm-plan-t" }, [h("p", { class: "hm-eye", text: "Happening now" }), h("p", { class: "hm-pt", text: x.title }), h("p", { class: "hm-pm", text: [x.text, x.loc].filter(Boolean).join(" · ") })]));
   }
 
   /* ---------- the queue of people ---------- */
-  function reachLinks(c, lead) {
-    var out = [];
-    if (c.phone) {
-      out.push(h("a", { class: "hm-btn pri", href: CRM.telUrl(c), "data-act": "call", "data-id": c.id }, [ico("phone"), "Call"]));
-      out.push(h("a", { class: "hm-btn", href: CRM.waUrl(c), target: "_blank", rel: "noopener", "data-act": "wa", "data-id": c.id }, [ico("wa"), "WhatsApp"]));
-    } else if (c.email) out.push(h("a", { class: "hm-btn pri", href: "mailto:" + c.email, "data-act": "mail", "data-id": c.id }, [ico("mail"), "Email"]));
-    if (lead) out.push(h("button", { class: "hm-btn hm-log", type: "button", "data-log": c.id }, [ico("check"), "Log"]));
-    return out;
-  }
-  function leadCard(c, no) {
-    var td = CRM.today(), late = c.next && c.next < td;
-    return h("section", { class: "hm-lead", "aria-label": "Next person to reach" }, [
-      h("div", { class: "hm-leadtop" }, [h("p", { class: "hm-eye", text: "Next up · " + pad(no) }), h("span", { class: "hm-late" + (late ? "" : " ok") }, [h("i", { "aria-hidden": "true" }), statusLine(c)])]),
-      h("div", {}, [h("h2", { text: who(c) }), h("p", { class: "hm-sub", text: line(c) })]),
-      h("div", { class: "hm-acts" }, reachLinks(c, true))
-    ]);
-  }
   function doneCard(got) {
     return h("section", { class: "hm-lead done", "aria-label": "Today’s five are done" }, [
       h("span", { class: "hm-tick", "aria-hidden": "true", html: svg("check") }),
@@ -240,62 +183,61 @@
     var el = els.queue; el.textContent = "";
     var sl = slots(), loading = S.status === "load" && !S.contacts && !S.saved;
     if (loading) { el.appendChild(h("div", { class: "hm-lead hm-sk", "aria-label": "Loading" }, [h("i"), h("i"), h("i")])); return; }
-    if (sl.lead) el.appendChild(leadCard(sl.lead, S.done.length + 1));
-    else if (S.done.length) el.appendChild(doneCard(S.done.length));
-    else el.appendChild(h("section", { class: "hm-lead done" }, [h("h2", { text: S.status === "err" && !S.at ? "No data yet." : "Everyone is up to date." }), h("p", { class: "hm-sub", text: S.status === "err" && !S.at ? "Your list shows up as soon as the connection is back." : "No follow-ups are due today." }), h("div", { class: "hm-acts" }, [h("a", { class: "hm-btn", href: "index.html#today" }, ["Open Clients"])])]));
+    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "People to reach" }), h("span", { class: "tn", text: S.done.length + " of " + Math.max(sl.all.length, S.done.length) + " done" })]));
+    if (!sl.open.length && S.done.length) el.appendChild(doneCard(S.done.length));
+    else if (!sl.open.length) el.appendChild(h("section", { class: "hm-lead done" }, [h("h2", { text: S.status === "err" && !S.at ? "No data yet." : "Everyone is up to date." }), h("p", { class: "hm-sub", text: S.status === "err" && !S.at ? "Your list shows up as soon as the connection is back." : "No follow-ups are due today." }), h("div", { class: "hm-acts" }, [h("a", { class: "hm-btn", href: "index.html#today" }, ["Open Clients"])])]));
     var ul = h("ol", { class: "hm-rows", "aria-label": "Today’s people" });
-    var sel = selected();
     sl.all.forEach(function (c, i) {
-      var did = !!c.did, isLead = sl.lead && c.id === sl.lead.id;
-      var cls = "hm-row" + (did ? " did" : "") + (isLead ? " is-lead" : "") + (sel && sel.id === c.id ? " sel" : "");
-      ul.appendChild(h("li", { class: cls }, [h("button", { type: "button", "data-open": c.id, "aria-label": who(c) + ". " + (did ? doneLine(c) : [line(c), statusLine(c)].filter(Boolean).join(" · ")) }, [
+      var did = !!c.did, sub = did ? doneLine(c) : [statusLine(c), line(c)].filter(Boolean).join(" · ");
+      ul.appendChild(h("li", { class: "hm-row" + (did ? " did" : "") }, [h("button", { type: "button", "data-open": c.id, "aria-haspopup": "dialog", "aria-label": who(c) + ". " + sub }, [
         h("span", { class: "hm-no tn", "aria-hidden": "true", text: pad(i + 1) }),
-        h("span", { class: "hm-who" }, [h("b", { text: who(c) }), h("span", { text: did ? doneLine(c) : [line(c), statusLine(c)].filter(Boolean).join(" · ") })]),
-        ico(did ? "check" : "go", did ? "ok" : "")
-      ])]));
+        h("span", { class: "hm-who" }, [h("b", { text: who(c) }), h("span", { text: sub })]),
+        did ? ico("check", "ok") : c.phone ? null : ico("go")
+      ]), !did && c.phone ? h("a", { class: "hm-callb", href: CRM.telUrl(c), "data-act": "call", "data-id": c.id, "aria-label": "Call " + who(c) }, [ico("phone")]) : null]));
     });
     el.appendChild(ul);
     var more = S.dueN - sl.open.length;
     if (more > 0) el.appendChild(h("a", { class: "hm-more", href: "index.html#today" }, [h("span", { text: n(more) + " more waiting" }), ico("arrow")]));
   }
 
-  /* ---------- logging what happened (the sheet on phones and tablets, the middle column on laptops) ---------- */
-  function selected() {
-    var sl = slots(), c = S.selId ? findSlot(S.selId) : null;
-    return c || sl.lead || sl.all[sl.all.length - 1] || null;
-  }
-  function outcome(c, kind, label, sub, big, full) {
-    return h("button", { type: "button", class: "hm-out" + (big ? " big" : ""), "data-out": kind, "data-id": c.id, disabled: !full }, [h("b", { text: label }), sub ? h("span", { text: sub }) : null]);
-  }
-  function logPanel(c, inSheet) {
-    var full = S.live && S.contacts ? findContact(c.id) : null, td = CRM.today(), now = full || c;
-    var meta = [line(now), c.did ? doneLine(c) : statusLine(now)].filter(Boolean).join(" · ");
-    var talk = full ? "Next " + fdate(CRM.touchFields(full, "talked", td).next) : "";
+  /* ---------- the contact box: the same one as on the Clients page ---------- */
+  function logPanel(c) {
+    var full = S.live && S.contacts ? findContact(c.id) : null, now = full || c, id = c.id, late = now.next && now.next < CRM.today();
+    function b(attrs, text) { return h("button", Object.assign({ type: "button", class: "hm-btn sm" }, attrs), [text]); }
+    function a(href, act, text, gold) { return h("a", { class: "hm-btn sm" + (gold ? " soft" : ""), href: href, "data-act": act, "data-id": id, target: act === "wa" ? "_blank" : null, rel: act === "wa" ? "noopener" : null }, [text]); }
+    function lbl(x) { return h("p", { class: "hm-lbl", text: x }); }
     var kids = [
-      h("div", { class: "hm-ph" }, [
-        h("div", {}, [inSheet ? null : h("p", { class: "hm-eye", text: "Selected" }), h("h2", { id: inSheet ? "hmSheetName" : null, text: who(now) }), h("p", { class: "hm-sub", text: meta })]),
-        inSheet ? h("button", { type: "button", class: "hm-close", "data-close": "1", "aria-label": "Close", html: svg("x") })
-          : h("button", { type: "button", class: "hm-link", "data-profile": c.id }, ["Open full profile", ico("arrow")])
-      ]),
-      h("div", { class: "hm-acts" }, reachLinks(now, false)),
-      h("p", { class: "hm-eye", text: "How did it go?" }),
-      h("div", { class: "hm-outs", role: "group", "aria-label": "What happened with " + who(now) }, [
-        outcome(c, "talked", "Talked", talk, true, full),
-        outcome(c, "messaged", "Messaged", talk, false, full),
-        outcome(c, "noanswer", "No answer", full ? "Retry " + fdate(CRM.touchFields(full, "noanswer", td).next) : "", false, full),
-        outcome(c, "later", "Later", "Back " + fdate(CRM.laterFields(td).next), false, full)
-      ]),
-      full ? null : h("p", { class: "hm-fine", text: "Updating your list. Buttons turn on in a moment." })
+      h("div", { class: "hm-ph" }, [h("span", { class: "hm-av", "aria-hidden": "true", text: CRM.initials(now) }),
+        h("div", {}, [h("h2", { id: "hmSheetName", text: who(now) }), h("p", { class: "hm-sub" }, [(now.kind ? cap(now.kind) : "No type") + " · " + CRM.stageLabel(now) + " · ", h("span", { class: late && !c.did ? "late" : "", text: c.did ? doneLine(c) : statusLine(now) })])]),
+        b({ "data-close": "1" }, "Close")])
     ];
-    var note = h("input", { id: "hmNote-" + (inSheet ? "s" : "d"), class: "hm-in", type: "text", maxlength: "500", autocomplete: "off", enterkeyhint: "done", placeholder: "What was said?", "aria-label": "Note about " + who(now) });
-    note.value = S.notes[c.id] || ""; note.setAttribute("data-note", c.id);
-    kids.push(h("form", { class: "hm-noteform", "data-noteform": c.id, novalidate: true }, [note, h("button", { type: "submit", class: "hm-btn", disabled: !full }, [ico("plus"), "Add"])]));
-    if (full && !full.kind) kids.push(h("div", { class: "hm-types", role: "group", "aria-label": "Type of contact" }, [["buyer", "Buyer"], ["seller", "Seller"], ["investor", "Investor"]].map(function (k) { return h("button", { type: "button", class: "hm-btn", "data-kind": k[0], "data-id": c.id }, [k[1]]); })));
-    if (inSheet) kids.push(h("button", { type: "button", class: "hm-link center", "data-profile": c.id }, ["Open full profile"]));
+    if (now.phone) kids.push(h("div", { class: "hm-reachr" }, [h("span", { class: "tn", text: CRM.fphone(now.phone) }), b({ "data-copy": now.phone }, "Copy"), a(CRM.telUrl(now), "call", "Call", true), a(CRM.waUrl(now), "wa", "WhatsApp", true)]));
+    if (now.email) kids.push(h("div", { class: "hm-reachr" }, [h("span", { text: now.email }), b({ "data-copy": now.email }, "Copy"), a("mailto:" + now.email, "mail", "Email")]));
+    if (full && (!full.phone || !full.email)) {
+      var d = S.add.id === id ? S.add : {};
+      function inp(k, mode, name) { var x = h("input", { id: "hmAdd-" + k, class: "hm-in", type: "text", inputmode: mode, autocomplete: "off", "data-add": k, "data-id": id, placeholder: name, "aria-label": name }); x.value = d[k] || ""; return x; }
+      kids.push(lbl(!full.phone && !full.email ? "No phone or email yet" : "Add the missing one"));
+      kids.push(h("form", { class: "hm-noteform", "data-addform": id, novalidate: true }, [full.phone ? null : inp("phone", "tel", "Phone"), full.email ? null : inp("email", "email", "Email"), h("button", { type: "submit", class: "hm-btn" }, ["Save"])]));
+    }
+    kids.push(lbl("How did it go?"));
+    kids.push(h("div", { class: "hm-outs", role: "group", "aria-label": "What happened with " + who(now) }, [["talked", "Talked"], ["messaged", "Messaged"], ["noanswer", "No answer"], ["later", "Later"]].map(function (o) {
+      return h("button", { type: "button", "data-out": o[0], "data-id": id, disabled: !full, text: o[1] });
+    })));
+    if (!full) kids.push(h("p", { class: "hm-fine", text: "Updating your list. Buttons turn on in a moment." }));
+    if (full && !full.kind) {
+      kids.push(lbl("Type"));
+      kids.push(h("div", { class: "hm-types", role: "group", "aria-label": "Type of contact" }, [["buyer", "Buyer"], ["seller", "Seller"], ["investor", "Investor"]].map(function (k) { return b({ "data-kind": k[0], "data-id": id }, k[1]); })));
+      kids.push(h("p", { class: "hm-fine", text: "Pick one to put them on the pipeline." }));
+    }
+    kids.push(lbl("Add a note"));
+    var note = h("input", { id: "hmNote", class: "hm-in", type: "text", maxlength: "500", autocomplete: "off", enterkeyhint: "done", placeholder: "What was said?", "aria-label": "Note about " + who(now), "data-note": id });
+    note.value = S.notes[id] || "";
+    kids.push(h("form", { class: "hm-noteform", "data-noteform": id, novalidate: true }, [note, h("button", { type: "submit", class: "hm-btn", disabled: !full }, ["Add"])]));
+    kids.push(h("button", { type: "button", class: "hm-btn hm-prof2", "data-profile": id }, ["Open full profile"]));
     return kids;
   }
-  /* Redraw a log panel without losing what you are typing or where you are. */
-  function paintPanel(el, c, inSheet) {
+  /* Redraw the box without losing what you are typing or where you are. */
+  function paintPanel(el, c) {
     var a = document.activeElement, id = a && el.contains(a) && a.id ? a.id : null, ss = null, se = null;
     if (id) { try { ss = a.selectionStart; se = a.selectionEnd; } catch (e) {} }
     var full = S.live && S.contacts ? findContact(c.id) : null;
@@ -303,17 +245,13 @@
     if (el.getAttribute("data-sig") === sig) return;
     el.setAttribute("data-sig", sig);
     el.textContent = "";
-    logPanel(c, inSheet).forEach(function (k) { if (k) el.appendChild(k); });
+    logPanel(c).forEach(function (k) { if (k) el.appendChild(k); });
     if (id) { var x = document.getElementById(id); if (x) { x.focus(); try { x.setSelectionRange(ss, se); } catch (e) {} } }
-  }
-  function renderDetail() {
-    var c = selected();
-    els.detail.hidden = !c; if (c) paintPanel(els.detail, c, false); else { els.detail.textContent = ""; els.detail.removeAttribute("data-sig"); }
   }
   function renderSheet() {
     var c = S.sheetId ? findSlot(S.sheetId) || findContact(S.sheetId) : null;
     if (!c) { if (S.sheetId) closeSheet(); return; }
-    paintPanel(els.sheetBody, c, true);
+    paintPanel(els.sheetBody, c);
   }
   function openSheet(id) {
     lastFocus = document.activeElement; S.sheetId = id; els.sheetBody.removeAttribute("data-sig");
@@ -325,26 +263,15 @@
     S.sheetId = null; els.sheetWrap.hidden = true; document.body.classList.remove("hm-locked");
     if (lastFocus && lastFocus.isConnected && lastFocus.focus) { try { lastFocus.focus({ preventScroll: true }); } catch (e) {} }
   }
-  function pick(id) {
-    if (wide()) { S.selId = id; renderQueue(); renderDetail(); } else openSheet(id);
-  }
-
   /* ---------- tasks ---------- */
   function ctx() { return { plan: S.plan }; }
+  /* Calendar events and tasks in one list, in time order, two lines a row. Pillar habits have their own card above it. */
   function renderWork(M) {
-    var el = els.workHead; el.textContent = "";
-    var tasks = M.list.filter(isTask);
-    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Also today" }), h("span", { class: "tn", text: tasks.filter(function (it) { return it.done; }).length + " of " + tasks.length + " done" }), h("a", { class: "hm-link", href: "tasks.html#today" }, ["Open Tasks", ico("arrow")])]));
-    var chips = h("div", { class: "hm-chips", role: "group", "aria-label": "Show tasks from" });
-    function count(src) { return M.list.filter(function (it) { return it.src === src && !it.family; }).length; }
-    var defs = [[null, "All", 0], ["cl", "Claude", count("cl")], ["pl", "Pillars", M.pil ? M.pil.total : 0], ["me", "Mine", count("me")], ["cal", "Calendar", M.events]];
-    defs.forEach(function (d) {
-      var on = (S.filter || null) === d[0];
-      chips.appendChild(h("button", { type: "button", class: "hm-chip" + (on ? " on" : ""), "data-chip": d[0] || "", "aria-pressed": on ? "true" : "false", text: d[0] ? d[1] + " " + d[2] : d[1] }));
-    });
-    el.appendChild(chips);
-    if (!M.licOk && M.paused) el.appendChild(h("p", { class: "hm-fine", text: M.paused + (M.paused === 1 ? " study task is" : " study tasks are") + " on hold until your course is approved." }));
-    TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 5, pillarsHref: "#hmPillars", calHref: "tasks.html#today" });
+    var el = els.workHead, tasks = M.list.filter(isTask); el.textContent = "";
+    var ev = M.connected ? M.events + (M.events === 1 ? " event" : " events") + " · " : "";
+    el.appendChild(h("div", { class: "hm-sech" }, [h("h2", { text: "Calendar" }), h("span", { class: "tn", text: ev + tasks.filter(function (it) { return it.done; }).length + " of " + tasks.length + " tasks done" }), h("a", { class: "hm-link", href: "tasks.html#today" }, ["Open Tasks"])]));
+    if (!M.connected) el.appendChild(h("a", { class: "hm-more", href: "tasks.html#today" }, [h("span", { text: "Connect Apple Calendar to see your events here" }), ico("arrow")]));
+    TALL.draw(els.today, "today", ctx, { bare: true, compact: true, max: 8, skip: "pl", calHref: "tasks.html#today" });
   }
 
   /* ---------- the side column ---------- */
@@ -430,7 +357,7 @@
   function renderAll() {
     raf = 0;
     var M = TALL.model(ctx());
-    renderTop(); renderHero(M); renderWarn(); renderNext(M); renderQueue(); renderDetail(); renderWork(M);
+    renderTop(); renderHero(M); renderWarn(); renderNow(M); renderQueue(); renderWork(M);
     renderWaiting(); renderGoals(); renderMotion(); TALL.draw(els.pillars, "pillars", ctx, { compact: true }); renderDesk(M); renderProg();
     if (S.sheetId) renderSheet();
   }
@@ -468,7 +395,7 @@
     var td = CRM.today(), f = kind === "later" ? CRM.laterFields(td) : CRM.touchFields(c, kind, td); if (!f) return;
     var label = { talked: "Talked", messaged: "Messaged", noanswer: "No answer", later: "Moved to next week" }[kind];
     if (kind !== "later" && S.order.indexOf(id) < 0) S.order.push(id);
-    delete S.notes[id]; S.selId = null; closeSheet();
+    delete S.notes[id]; closeSheet();
     change(c, f, who(c) + ": " + label + ". Next " + fdate(f.next) + ".");
   }
   function addNote(id) {
@@ -476,8 +403,17 @@
     if (!text) { var i = document.querySelector('[data-note="' + id + '"]'); if (i) i.focus(); return; }
     var td = CRM.today();
     delete S.notes[id];
-    [els.sheetBody, els.detail].forEach(function (e) { e.removeAttribute("data-sig"); var f = e.querySelector("[data-note]"); if (f) f.value = ""; });
+    els.sheetBody.removeAttribute("data-sig"); var f = document.getElementById("hmNote"); if (f) f.value = "";
     change(c, { lastTouch: td, log: [{ d: td, t: "Note: " + text }].concat(c.log || []).slice(0, 60) }, "Note added for " + who(c) + ".");
+  }
+  function addContact(id) {
+    var c = findContact(id), d = S.add.id === id ? S.add : {}, f = {}, tags = (c && c.tags || []).slice(); if (!c || !S.live) return;
+    function bad(k, msg) { toast(msg); var x = document.getElementById("hmAdd-" + k); if (x) x.focus(); }
+    var ph = String(d.phone || "").trim(), em = String(d.email || "").trim().toLowerCase(), dg = ph.replace(/\D/g, "");
+    if (ph) { if (dg.length < 10) return bad("phone", "Check the phone number"); f.phone = dg.length === 10 ? "+1" + dg : dg.length === 11 && dg[0] === "1" ? "+" + dg : ph; if (tags.indexOf("ch:phone") < 0) tags.push("ch:phone"); }
+    if (em) { if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return bad("email", "Check the email"); f.email = em; if (tags.indexOf("ch:email") < 0) tags.push("ch:email"); }
+    if (!f.phone && !f.email) return bad(c.phone ? "email" : "phone", "Type a phone or an email");
+    f.tags = tags; S.add = {}; change(c, f, "Saved for " + who(c) + ".");
   }
   function setKind(id, kind) {
     var c = findContact(id); if (!c || !S.live) return;
@@ -528,9 +464,6 @@
       h("span", { class: "hm-wt" }, [h("b", { text: "New Year wishes" }), h("span", { id: "hmWishSub", text: "English, Punjabi or Hindi, on WhatsApp" })]),
       h("span", { class: "hm-wgo", text: "Open" })]);
     make("queue", "section", { class: "hm-queue", id: "hmReach", "aria-label": "Reach out" });
-    make("detail", "section", { class: "hm-detail", "aria-label": "Selected person", hidden: true });
-    make("planA", "section", { class: "hm-plan in-work", "aria-label": "Next on your plan", hidden: true });
-    make("planB", "section", { class: "hm-plan in-detail", "aria-label": "Next on your plan", hidden: true });
     make("workHead", "div", { class: "hm-workhead" });
     make("today", "section", { class: "tl-card", id: "hmToday", "aria-label": "Today" });
     make("waiting", "section", { class: "hm-card", "aria-label": "Waiting", hidden: true });
@@ -540,14 +473,10 @@
     make("desk", "section", { class: "hm-card", "aria-label": "Around the desk" });
     make("prog", "details", { class: "hm-card hm-prog", hidden: true });
 
-    var seg = h("div", { class: "hm-seg", role: "group", "aria-label": "Show" }, [["all", "All"], ["people", "People"], ["tasks", "Tasks"]].map(function (v) {
-      return h("button", { type: "button", "data-view": v[0], "aria-pressed": v[0] === "all" ? "true" : "false", text: v[1] });
-    }));
-    var colA = h("div", { class: "hm-people" }, [seg, els.queue]);
-    var work = h("div", { class: "hm-work" }, [els.planA, els.workHead, els.today]);
-    var mid = h("div", { class: "hm-mid" }, [els.detail, els.planB]);
-    var side = h("aside", { class: "hm-side" }, [els.waiting, els.goals, els.motion, els.pillars, els.desk, els.prog]);
-    els.grid = h("div", { class: "hm-grid view-all" }, [colA, mid, work, side]);
+    var people = h("div", { class: "hm-people" }, [els.queue]);
+    var mid = h("div", { class: "hm-mid" }, [els.pillars, h("div", { class: "hm-work" }, [els.workHead, els.today])]);
+    var side = h("aside", { class: "hm-side" }, [els.waiting, els.goals, els.motion, els.desk, els.prog]);
+    els.grid = h("div", { class: "hm-grid" }, [mid, people, side]);
     [els.top, els.hero, els.alert, els.wish, els.now, els.grid].forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });
@@ -567,8 +496,6 @@
   document.addEventListener("click", function (e) {
     var t = e.target; if (!t || !t.closest) return;
     var b;
-    /* The Today card has its own "Show all": keep the chips above it in step. */
-    if ((b = t.closest("[data-tl-filter]"))) { var f = b.getAttribute("data-tl-filter") || null; S.filter = f && S.filter !== f ? f : null; schedule(); return; }
     if ((b = t.closest("#hmRefresh"))) { load(); TD.refresh(true); return; }
     if ((b = t.closest("#hmRetry"))) { load(); return; }
     if ((b = t.closest("#hmTheme"))) { setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light"); return; }
@@ -578,24 +505,20 @@
     if ((b = t.closest("[data-close]"))) { closeSheet(); return; }
     if ((b = t.closest("[data-profile]"))) { toClients("cd.open", b.getAttribute("data-profile")); return; }
     if ((b = t.closest("[data-newlead]"))) { toClients("cd.new", "1"); return; }
-    if ((b = t.closest("[data-log]"))) { pick(b.getAttribute("data-log")); return; }
-    if ((b = t.closest("[data-open]"))) { pick(b.getAttribute("data-open")); return; }
-    if ((b = t.closest("[data-chip]"))) { var c = b.getAttribute("data-chip") || null; S.filter = c && S.filter !== c ? c : null; TALL.setFilter(S.filter); schedule(); return; }
-    if ((b = t.closest("[data-view]"))) {
-      S.view = b.getAttribute("data-view"); els.grid.className = "hm-grid view-" + S.view;
-      Array.prototype.forEach.call(document.querySelectorAll("[data-view]"), function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
-      return;
-    }
+    if ((b = t.closest("[data-copy]"))) { var cp = b.getAttribute("data-copy"); (navigator.clipboard ? navigator.clipboard.writeText(cp) : Promise.reject()).then(function () { toast("Copied"); }, function () { toast("Could not copy"); }); return; }
+    if ((b = t.closest("[data-open]"))) { openSheet(b.getAttribute("data-open")); return; }
     /* Call, WhatsApp and Email: the link opens as usual, and the log is ready when you come back. */
-    if ((b = t.closest("[data-act]"))) { var id = b.getAttribute("data-id"); if (!S.sheetId) setTimeout(function () { pick(id); }, 300); return; }
+    if ((b = t.closest("[data-act]"))) { var id = b.getAttribute("data-id"); if (!S.sheetId) setTimeout(function () { openSheet(id); }, 300); return; }
     if ((b = t.closest("a[href^=\"#hm\"]"))) {
       var tgt = document.getElementById(b.getAttribute("href").slice(1));
-      if (tgt) { e.preventDefault(); if (els.grid.className !== "hm-grid view-all") { els.grid.className = "hm-grid view-all"; } if (tgt.scrollIntoView) tgt.scrollIntoView({ behavior: "smooth", block: "start" }); }
+      if (tgt) { e.preventDefault(); if (tgt.scrollIntoView) tgt.scrollIntoView({ behavior: "smooth", block: "start" }); }
     }
   });
-  document.addEventListener("input", function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute("data-note")) S.notes[t.getAttribute("data-note")] = t.value; });
+  document.addEventListener("input", function (e) { var t = e.target; if (t && t.getAttribute && t.getAttribute("data-note")) S.notes[t.getAttribute("data-note")] = t.value; else if (t && t.getAttribute && t.getAttribute("data-add")) { var id = t.getAttribute("data-id"); if (S.add.id !== id) S.add = { id: id }; S.add[t.getAttribute("data-add")] = t.value; } });
   document.addEventListener("submit", function (e) {
-    var f = e.target; if (!f || !f.hasAttribute || !f.hasAttribute("data-noteform")) return;
+    var f = e.target; if (!f || !f.hasAttribute) return;
+    if (f.hasAttribute("data-addform")) { e.preventDefault(); addContact(f.getAttribute("data-addform")); return; }
+    if (!f.hasAttribute("data-noteform")) return;
     e.preventDefault(); addNote(f.getAttribute("data-noteform"));
   });
   document.addEventListener("keydown", function (e) {
@@ -616,7 +539,6 @@
   readCache();
   setTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
   renderAll();
-  if (window.matchMedia) { var mq = window.matchMedia(WIDE), onWide = function () { if (mq.matches) closeSheet(); }; if (mq.addEventListener) mq.addEventListener("change", onWide); }
   if (!Store || !Store.configured()) { toLogin(); return; }
   Store.getSession().then(function (sess) {
     if (!sess) { toLogin(); return; }

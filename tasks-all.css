@@ -245,6 +245,8 @@
 .tl-card.compact .tl-t { font-size: 15.5px; -webkit-line-clamp: 1; line-clamp: 1; }
 .tl-card.compact .tl-i.open .tl-t { -webkit-line-clamp: unset; line-clamp: unset; }
 .tl-card.compact .tl-m { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.tl-card.compact .tl-m > * { flex: none; }
+.tl-card.compact .tl-m > .tl-mt:last-child { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .tl-card.compact .tl-foot { min-height: 46px; }
 .tl-card.compact .tl-pb { min-height: 56px; padding-block: 8px; grid-template-columns: 32px minmax(0, 1fr) auto 24px; }
 .tl-card.compact .tl-pn { width: 32px; height: 32px; border-radius: 11px; font-size: 15px; }

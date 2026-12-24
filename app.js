@@ -23,7 +23,7 @@
   var TABS = ["today", "catchup", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", catchup: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.14.0";
+  var APP_VERSION = "2.15.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -163,6 +163,11 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.15.0", date: "2026-12-24", title: "A greeting and a daily affirmation", items: [
+      "Home opens with Realtor OS, a greeting for the time of day, and your name.",
+      "A new affirmation each day, written from your five pillars and your yearly goals.",
+      "The Today's five headline is gone. People to reach is still in its list."
+    ] },
     { v: "2.14.0", date: "2026-12-24", title: "Spotlight Card on Clients", items: [
       "On a computer, Clients > Due today shows one person in a big card beside your list. Tap a name to put them in it.",
       "Log how it went and the card moves on to the next person.",

@@ -3,11 +3,10 @@
    a call outcome (Talked / Messaged / No answer / Later), a note, a contact type, a task tick, or a task you add. */
 (function () {
   "use strict";
-  var Store = window.CDStore, CRM = window.CRM, TD = window.TDAY, Stats = window.CDStats, DAY = window.CDDay;
+  var Store = window.CDStore, CRM = window.CRM, TD = window.TDAY, Stats = window.CDStats, DAY = window.CDDay, AFF = window.AFFIRM;
   var TZ = "America/Edmonton", CACHE = "cd.home2", FIVE = 5;
   /* Log entries that mean you actually reached out to someone today. A note or a bulk email does not count. */
   var TOUCH = /^(Talked|Sent a message|No answer|Call:|Text:|WhatsApp:|Meeting:|Email:)/;
-  var WORDS = ["zero", "one", "two", "three", "four", "five"];
   var app = document.getElementById("app");
 
   /* ---------- helpers ---------- */
@@ -40,6 +39,7 @@
   function pad(x) { return ("0" + x).slice(-2); }
   function cap(s) { s = String(s || ""); return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
   function edmToday() { return TD.todayStr(); }
+  function calgaryHour() { try { return Number(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hour: "2-digit", hourCycle: "h23" }).format(new Date()).replace(/\D/g, "")); } catch (e) { return new Date().getHours(); } }
   function clock(ms) { try { return new Intl.DateTimeFormat("en-CA", { timeZone: TZ, hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(ms)).replace(/\./g, "").toUpperCase(); } catch (e) { return ""; } }
   function fdate(s) { var p = s.split("-").map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }); }
   function pct(x, total) { return total > 0 ? Math.min(100, Math.round(x * 100 / total)) : 0; }
@@ -127,6 +127,7 @@
     var upd = S.status === "err" ? (S.at ? "Saved copy from " + clock(S.at) : "Not connected")
       : S.saved ? (S.at ? "Saved copy from " + clock(S.at) + " · updating…" : "Updating…") : S.at ? "Updated " + clock(S.at) : "Loading…";
     el.appendChild(h("div", { class: "hm-when" }, [
+      h("p", { class: "hm-app", text: "Realtor OS" }),
       h("p", { class: "hm-date", text: TD.dateLabel(edmToday(), { weekday: "long", month: "long", day: "numeric" }) }),
       h("p", { class: "hm-upd", text: upd })
     ]));
@@ -145,12 +146,9 @@
   function renderHero(M) {
     var el = els.hero; el.textContent = "";
     var got = S.done.length, goal = Math.min(FIVE, got + S.dueN), loading = S.status === "load" && !S.contacts && !S.saved;
-    var head, none = S.status === "err" && !S.at;
-    if (none) head = h("h1", {}, ["Your ", h("span", { text: "day." })]);
-    else if (loading || goal >= FIVE) head = h("h1", {}, ["Today’s ", h("span", { text: "five." })]);
-    else if (goal > 0) head = h("h1", {}, ["Today’s ", h("span", { text: WORDS[goal] + "." })]);
-    else head = h("h1", {}, ["All ", h("span", { text: "caught up." })]);
-    el.appendChild(head);
+    var none = S.status === "err" && !S.at;
+    el.appendChild(h("h1", {}, [AFF.greeting(calgaryHour()) + ", ", h("span", { text: AFF.NAME })]));
+    el.appendChild(h("p", { class: "hm-affirm" }, [h("b", { text: "Today’s affirmation" }), h("span", { text: AFF.line(edmToday(), S.goals) })]));
     if (none || loading) return;
     var tasks = M.list.filter(isTask), td = tasks.filter(function (it) { return it.done; }).length;
     var meters = h("div", { class: "hm-meters" });
@@ -172,7 +170,7 @@
 
   /* ---------- the queue of people ---------- */
   function doneCard(got) {
-    return h("section", { class: "hm-lead done", "aria-label": "Today’s five are done" }, [
+    return h("section", { class: "hm-lead done", "aria-label": "Everyone on today’s list is done" }, [
       h("span", { class: "hm-tick", "aria-hidden": "true", html: svg("check") }),
       h("h2", { text: got === 5 ? "Five done." : n(got) + " done." }),
       h("p", { class: "hm-sub", text: S.dueN ? "That’s your list for now. " + n(S.dueN) + (S.dueN === 1 ? " person is" : " people are") + " still waiting." : "Nobody else is due today." }),

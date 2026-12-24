@@ -4,11 +4,14 @@
      Stages that are not on a board: New (fresh lead), Nurture (long-term), Past client, Dead. */
   var PIPES = {
     buyer: { label: "Buyers", noun: "buyers", stages: ["Cold", "Engaged", "Searching", "Under contract", "Closed"], hints: ["Not talking yet", "Talking, needs known", "Pre-approved, touring", "Offer accepted", "Deal done"] },
-    seller: { label: "Sellers", noun: "sellers", stages: ["Cold", "Consult set", "Listed", "Under contract", "Closed"], hints: ["Might sell one day", "Listing meeting booked", "Signed and on the market", "Offer accepted", "Sold, deal done"] }
+    seller: { label: "Sellers", noun: "sellers", stages: ["Cold", "Engaged", "CMA", "Listed", "Under contract", "Closed"], hints: ["Might sell one day", "Talking about selling", "Pricing the home", "On the market", "Offer accepted", "Deal done"], names: { "Under contract": "Pending", "Closed": "Sold" } }
   };
+  /* Sellers read Pending and Sold; what is saved stays Under contract and Closed, so counts, goals and old contacts keep working. */
+  var STORED = { "Pending": "Under contract", "Sold": "Closed" };
+  function stName(p, s) { return (PIPES[p] && PIPES[p].names || {})[s] || s; }
   var OFFBOARD = ["Past client", "Dead"];
-  var LEGACY = { buyer: { "Contacted": "Engaged", "Meeting set": "Engaged", "Active": "Searching" }, seller: { "Contacted": "Cold", "Meeting set": "Consult set", "Active": "Listed" } };
-  var ALL_STAGES = ["New", "Cold", "Engaged", "Searching", "Consult set", "Listed", "Under contract", "Closed", "Past client", "Nurture", "Dead"];
+  var LEGACY = { buyer: { "Contacted": "Engaged", "Meeting set": "Engaged", "Active": "Searching" }, seller: { "Contacted": "Cold", "Meeting set": "Engaged", "Consult set": "Engaged", "Searching": "Engaged", "Active": "Listed" } };
+  var ALL_STAGES = ["New", "Cold", "Engaged", "Searching", "CMA", "Listed", "Under contract", "Pending", "Closed", "Sold", "Past client", "Nurture", "Dead"];
   var TEMPS = ["hot", "warm", "cold", "stale"];
   var RHYTHM = { hot: 2, warm: 7, cold: 30, stale: 90 };
   var RHYTHM_LABEL = { hot: "every 2 days", warm: "every week", cold: "every month", stale: "every 3 months" };
@@ -83,12 +86,12 @@
     if (PIPES[p].stages.indexOf(st) >= 0) return st;
     return LEGACY[p][st] || "Cold";
   }
-  function stageLabel(c) { return (c.stage === "New" || !c.stage) ? "New" : (colOf(c) || c.stage); }
+  function stageLabel(c) { return (c.stage === "New" || !c.stage) ? "New" : stName(pipeOf(c), colOf(c) || c.stage); }
   /* Fields to save when a contact's Type changes, so the board and the stage stay in step. */
   function kindFields(c, k) {
     var f = { kind: k }, p = k === "seller" ? "seller" : (k ? "buyer" : ""), st = c.stage || "New";
     if (p) { if (PIPES[p].stages.indexOf(st) < 0 && st !== "New" && OFFBOARD.indexOf(st) < 0) f.stage = LEGACY[p][st] || "Cold"; }
-    else if (["Cold", "Engaged", "Searching", "Consult set", "Listed", "Contacted", "Meeting set", "Active"].indexOf(st) >= 0) f.stage = "Nurture";
+    else if (["Cold", "Engaged", "Searching", "Consult set", "CMA", "Listed", "Contacted", "Meeting set", "Active"].indexOf(st) >= 0) f.stage = "Nurture";
     return f;
   }
   function rhythm(c) { if (c.stage === "Past client") return 90; if (c.stage === "Closed") return 14; return RHYTHM[c.temp] || 30; }
@@ -131,6 +134,7 @@
   }
   function save(id, fields) {
     var c = S.contacts.get(id); if (!c || !S.user) return Promise.resolve();
+    if (STORED[fields.stage]) fields.stage = STORED[fields.stage];
     var prev = {}; Object.keys(fields).forEach(function (k) { prev[k] = c[k]; });
     S.contacts.set(id, Object.assign({}, c, fields)); scheduleRender();
     return chain("c:" + id, function () { return Store.patch(id, fields); }, function () {
@@ -143,6 +147,7 @@
      sends a message unless the "about to send" note was safely stored first. */
   function patchNow(id, fields) {
     var c = S.contacts.get(id); if (!c || !S.user) return Promise.resolve(false);
+    if (STORED[fields.stage]) fields.stage = STORED[fields.stage];
     var prev = {}; Object.keys(fields).forEach(function (k) { prev[k] = c[k]; });
     S.contacts.set(id, Object.assign({}, c, fields)); scheduleRender();
     return chain("c:" + id, function () { return Store.patch(id, fields); }, function () {
@@ -662,7 +667,7 @@
   }
 
   /* ---------- Scorecard ---------- */
-  var FUNNEL_MTG = ["Consult set", "Searching", "Listed", "Under contract", "Closed", "Past client", "Meeting set", "Active"];
+  var FUNNEL_MTG = ["Consult set", "CMA", "Searching", "Listed", "Under contract", "Closed", "Past client", "Meeting set", "Active"];
   function periodStart() { var p = S.period || "90"; return p === "all" ? "0000-00-00" : addDays(today(), -Number(p)); }
   function scoreRows() {
     var start = periodStart(), rows = {}, byId = {};
@@ -792,7 +797,7 @@
   /* ---------- Pipeline ---------- */
   function pipeCard(c) {
     var p = pipeOf(c);
-    var b = c.buy || {}, extra = colOf(c) === "Under contract" && c.deal ? c.deal.address + (waived(c) ? "" : " · conditions pending") : (p === "buyer" && (b.min || b.max) ? budgetText(b) : (c.kind === "investor" ? "investor" : (p === "seller" && c.city ? c.city : "")));
+    var b = c.buy || {}, extra = p === "seller" ? sellerLine(c) : colOf(c) === "Under contract" && c.deal ? c.deal.address + (waived(c) ? "" : " · conditions pending") : (p === "buyer" && (b.min || b.max) ? budgetText(b) : (c.kind === "investor" ? "investor" : ""));
     return '<div class="pc" data-id="' + esc(c.id) + '">' +
       '<button class="main" type="button" aria-describedby="pipeHow" data-open="' + esc(c.id) + '"><span class="nm">' + esc(nm(c)) + '</span><span class="ln">' + pill(c.temp) + "<span>" + esc(c.next ? fdate(c.next) : "no date") + "</span>" + (extra ? "<span>" + esc(extra) + "</span>" : "") + "</span></button></div>";
   }
@@ -823,7 +828,7 @@
     h += '<div class="board" data-pipe="' + p + '">';
     def.stages.forEach(function (s, i) {
       var lst = by[s].sort(byPriority), lim = S.pipeMore[p + s] || 25, shown = lst.slice(0, lim);
-      h += '<section class="col" data-stage="' + esc(s) + '" aria-label="' + esc(s) + '"><h3>' + esc(s) + "<span class=\"num\">" + lst.length + '</span></h3><div class="hint">' + esc(def.hints[i]) + "</div>";
+      h += '<section class="col" data-stage="' + esc(s) + '" aria-label="' + esc(stName(p, s)) + '"><h3>' + esc(stName(p, s)) + "<span class=\"num\">" + lst.length + '</span></h3><div class="hint">' + esc(def.hints[i]) + "</div>";
       h += shown.length ? shown.map(pipeCard).join("") : '<div class="note bd-empty" style="padding:6px 4px">Empty</div>';
       if (lst.length > shown.length) h += '<div class="more"><button type="button" data-act="pipemore" data-stage="' + esc(p + s) + '">Show 25 more</button> <span class="num">(' + (lst.length - shown.length) + " hidden)</span></div>";
       h += "</section>";
@@ -849,9 +854,10 @@
       f.deal = Object.assign({}, c.deal, { closed: "", rec: "" });
       if (old) { dropDeal(old.id); undoMore = function () { saveSettings({ deals: (S.settings.deals || []).concat([old]) }); }; }
     }
+    if (stage === "Under contract" && c.stage === "Closed" && !more && c.offers) f.offers = c.offers.map(function (o) { return o.lst === lstId(c) && o.st === "sold" ? Object.assign({}, o, { st: "pending", end: "" }) : o; });
     Object.keys(f).forEach(function (k) { was[k] = c[k] === undefined ? null : c[k]; });
     save(id, f);
-    toast(nm(c) + " moved to " + stage + ".", function () { save(id, was); if (undoMore) undoMore(); });
+    toast(nm(c) + " moved to " + stName(pipeOf(c), stage) + ".", function () { save(id, was); if (undoMore) undoMore(); });
   }
 
   /* ---------- the questions a move asks ----------
@@ -861,6 +867,12 @@
   var TD = window.TDAY, COND = "Get conditions waived", AGREE = "Send Buyer's Agreement", A = null, tdOn = false;
   function askFor(c, stage) {
     if (!c) return ""; var p = pipeOf(c), col = colOf(c);
+    if (p === "seller") {
+      if (stage === col || (col === "Closed" && (stage === "Past client" || stage === "Under contract"))) return "";
+      if (stage === "Closed") return c.deal && c.deal.closed && col !== "Listed" && col !== "Under contract" ? "" : "close";
+      if (col === "Closed" || (col === "Under contract" && liveOffer(c))) return "fell";
+      return stage === "Listed" ? "list" : stage === "Under contract" ? "offer" : "";
+    }
     if (stage === "Closed") return c.deal && c.deal.closed ? "" : "close";
     if (stage === "Under contract") return col === "Closed" && c.deal ? "" : "deal";
     return p === "buyer" && (stage === "Engaged" || stage === "Searching") && (col === "Cold" || !col) ? "want" : "";
@@ -882,25 +894,29 @@
   function readCosts() { return [].map.call(document.querySelectorAll("#akCosts .cost"), function (el) { return { what: el.children[0].value.trim(), amt: amount(el.children[1].value), el: el.children[1] }; }); }
   function sumCosts() { $("#akTotal").textContent = "Total spent " + cash(spentTotal(readCosts())); }
   /* stage "" means: only edit the details, from the profile. */
-  function openAsk(id, stage, back) {
+  function openAsk(id, stage, back, only) {
     var c = S.contacts.get(id); if (!c) return; startTasks();
-    var kind = stage ? askFor(c, stage) : (c.deal && c.deal.closed ? "close" : "deal"), who = c.first || nm(c), body, title;
+    var sell = pipeOf(c) === "seller", kind = only || (stage ? askFor(c, stage) : c.deal && c.deal.closed ? "close" : "deal"), who = c.first || nm(c), body, title;
     if (kind === "want") {
       var b = c.buy || {}; A = { kind: kind, types: (b.types || []).slice() };
       title = "What is " + who + " looking for?";
       body = '<div class="two"><label>Price from ($)<input class="field num" id="akMin" inputmode="decimal" autocomplete="off" placeholder="500k" value="' + esc(b.min || "") + '"></label><label>Price up to ($)<input class="field num" id="akMax" inputmode="decimal" autocomplete="off" placeholder="650k" value="' + esc(b.max || "") + '"></label></div>' +
         '<div><div class="lbl">Type of home</div>' + pick("types", BTYPES.map(function (t) { return [t, t]; }), A.types) + "</div>" +
         '<label>Note<textarea class="field" id="akNote" rows="3" placeholder="Area, bedrooms, garage, basement suite, timing">' + esc(b.must || "") + "</textarea></label>";
-    } else if (kind === "close") {
+    } else if (sellerAsk[kind]) { var sa = sellerAsk[kind](c, stage, who); title = sa.title; body = sa.body; }
+    else if (kind === "close") {
       var x = c.deal || {}, rec = x.rec && (S.settings.deals || []).filter(function (r) { return r.id === x.rec; })[0], sp = (x.spent || []).slice();
       COSTS.forEach(function (n) { if (!sp.some(function (y) { return y.what === n; })) sp.push({ what: n }); });
       A = { kind: kind, type: rec ? rec.type : pipeOf(c) === "seller" ? "listing" : "buyer" };
-      title = stage ? "Closing " + who + "’s deal" : "Closed deal";
-      body = (x.address ? '<p class="note" style="margin:0">' + esc(x.address) + "</p>" : "") +
+      title = stage ? (sell ? who + "’s home is sold" : "Closing " + who + "’s deal") : "Closed deal";
+      var home = x.address || (sell && c.listing && c.listing.address) || "", lo = sell && stage ? liveOffer(c) : null, lc = lo ? condsOf(lo) : [];
+      A.needWaive = !!(sell && stage && (!lo || lc.length)); if (A.needWaive && lo && lc.every(function (q) { return q.done; })) A.waive = "yes";
+      body = (home ? '<p class="note" style="margin:0">' + esc(home) + "</p>" : "") +
         '<label>' + (x.close && stage ? "Closing date: still right?" : "Closing date") + '<input class="field" id="akClose" type="date" value="' + esc(x.closed || x.close || today()) + '"></label>' +
+        (A.needWaive ? '<div><div class="lbl">Conditions waived?</div>' + pick("waive", [["yes", "Yes"], ["no", "No"]], A.waive || "") + (lc.length ? '<p class="note" style="margin:6px 0 0">' + esc(lc.map(condText).join(" · ")) + "</p>" : "") + "</div>" : "") +
         '<label>Gross commission ($)<input class="field num" id="akGross" inputmode="decimal" autocomplete="off" placeholder="12,500" value="' + esc(x.gross || "") + '"></label>' +
         '<div><div class="lbl">What you spent on this deal</div><div id="akCosts">' + sp.map(costRow).join("") + '</div><div class="row costfoot"><button class="btn" type="button" data-ask="addcost">Add another</button><b id="akTotal" aria-live="polite"></b></div></div>' +
-        '<div><div class="lbl">Counts as</div>' + pick("type", [["buyer", "Helped a buyer"], ["listing", "Sold a listing"]], A.type) + "</div>";
+        (sell ? "" : '<div><div class="lbl">Counts as</div>' + pick("type", [["buyer", "Helped a buyer"], ["listing", "Sold a listing"]], A.type) + "</div>");
     } else {
       var d = c.deal && !c.deal.closed ? c.deal : {}, t = d.task ? dealTask(c) : null;
       A = { kind: kind, keep: d, build: d.build || "", cond: d.address || d.cond ? (waived(c) ? "waived" : "pending") : "pending", task: t ? t.id : "", gone: [],
@@ -914,22 +930,28 @@
     }
     Object.assign(A, { id: id, stage: stage, back: !!back });
     $("#sheetHost").innerHTML = '<div class="veil" id="veil"><div class="sheet act ask" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><div class="sheet-top"><h2>' + esc(title) + '</h2><button class="btn" type="button" data-ask="cancel">Cancel</button></div><div class="stack">' + body +
-      '</div><div class="ask-foot"><button class="btn primary" type="button" data-ask="save">' + (stage ? "Save and move to " + esc(stage) : "Save") + "</button>" + (stage && kind !== "close" ? '<button class="btn" type="button" data-ask="skip">Skip for now</button>' : "") + "</div></div></div>";
+      '</div><div class="ask-foot"><button class="btn primary" id="akSave" type="button" data-ask="save">' + (stage ? "Save and move to " + esc(stName(pipeOf(c), stage)) : "Save") + "</button>" + (stage && (kind === "want" || kind === "deal" || kind === "list") ? '<button class="btn" type="button" data-ask="skip">Skip for now</button>' : "") + "</div></div></div>";
     S.sheetId = "__ask"; drawAskSubs(); $("#toastHost").innerHTML = "";
+    if (kind === "offer") drawConds();
+    $("#veil").addEventListener("change", function (e) {
+      var t = e.target; if (!A) return;
+      if (t.dataset.asub) { A.subs[+t.dataset.asub].done = t.checked; drawAskSubs(); }
+      else if (t.dataset.cdate) { A.dates[t.dataset.cdate] = t.value; A.conds.forEach(function (k) { if (!A.dates[k]) A.dates[k] = t.value; }); drawConds(); }
+    });
     if (kind === "close") { sumCosts(); $("#akCosts").addEventListener("input", sumCosts); }
     $("#veil").addEventListener("click", askClick);
     $("#veil").addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "akSub") { e.preventDefault(); addAskSub(); } });
   }
   function drawAskSubs() {
     var host = $("#akSubs"); if (!host) return;
-    host.innerHTML = A.subs.map(function (s, i) { return '<div class="asub' + (s.done ? " done" : "") + '"><span>' + esc(s.title) + '</span><button type="button" data-ask="rmsub" data-v="' + i + '" aria-label="Remove ' + esc(s.title) + '">&times;</button></div>'; }).join("") || '<span class="note">None yet.</span>';
+    host.innerHTML = A.subs.map(function (s, i) { return '<div class="asub' + (s.done ? " done" : "") + '">' + (A.kind === "list" ? '<label class="dsub"><input type="checkbox" data-asub="' + i + '"' + (s.done ? " checked" : "") + "><span>" + esc(s.title) + "</span></label>" : "<span>" + esc(s.title) + "</span>") + '<button type="button" data-ask="rmsub" data-v="' + i + '" aria-label="Remove ' + esc(s.title) + '">&times;</button></div>'; }).join("") || '<span class="note">None yet.</span>';
   }
   function addAskSub() { var el = $("#akSub"), v = el.value.trim(); if (!v) return; A.subs.push({ title: v.slice(0, 200) }); el.value = ""; drawAskSubs(); el.focus(); }
   function askClick(e) {
     if (e.target.id === "veil") { endAsk(); return; }
     var b = e.target.closest("[data-ask]"); if (!b || !A) return; var k = b.dataset.ask, v = b.dataset.v;
     if (k === "cancel") endAsk();
-    else if (k === "skip") { var id = A.id, st = A.stage; endAsk(function () { commitMove(id, st); }); }
+    else if (k === "skip") { var id = A.id, st = A.stage; var sk = A.kind === "list" ? blankListing(S.contacts.get(id)) : undefined; endAsk(function () { commitMove(id, st, sk); }); }
     else if (k === "save") saveAsk();
     else if (k === "addsub") addAskSub();
     else if (k === "addcost") { $("#akCosts").insertAdjacentHTML("beforeend", costRow({})); $("#akCosts").lastElementChild.firstElementChild.focus(); }
@@ -937,6 +959,12 @@
     else {
       if (k === "types") { var i = A.types.indexOf(v); if (i < 0) A.types.push(v); else A.types.splice(i, 1); }
       else if (k === "type") A.type = v;
+      else if (k === "why") A.why = v;
+      else if (k === "waive") { A.waive = v; $("#akSave").textContent = v === "no" ? "This offer fell through" : "Save and move to Sold"; }
+      else if (k === "conds") {
+        if (v === "none") A.conds = ["none"]; else { A.conds = A.conds.filter(function (x) { return x !== "none"; }); var ci = A.conds.indexOf(v); if (ci < 0) A.conds.push(v); else A.conds.splice(ci, 1); }
+        drawConds();
+      }
       else if (k === "build") A.build = A.build === v ? "" : v;
       else if (k === "cond") {
         A.cond = v; var row = A.subs.filter(function (s) { return s.title === COND; })[0];
@@ -954,18 +982,23 @@
       if (!lo && !hi && !a.types.length && !note) { toast("Add at least one detail, or tap Skip for now."); return; }
       if (lo && hi && lo > hi) { toast("The first price is higher than the second."); $("#akMin").focus(); return; }
       f.buy = Object.assign({ areas: "", beds: "", time: "", pre: "" }, c.buy || {}, { min: lo, max: hi, types: a.types, must: note });
+    } else if (sellerSave[a.kind]) {
+      var sr = sellerSave[a.kind](a, c); if (!sr) return; f = sr.f; undoTask = sr.undo;
     } else if (a.kind === "close") {
+      if (a.needWaive && !a.waive) { toast("Were the conditions waived? Pick Yes or No."); return; }
+      if (a.waive === "no") { openAsk(a.id, "Listed", a.back, "fell"); return; }
       var on = $("#akClose").value, gross = amount($("#akGross").value), costs = readCosts(), bad = costs.filter(function (x) { return x.amt !== x.amt; })[0], d0 = c.deal || {}, list = S.settings.deals || [];
       if (!on) { toast("Add the closing date."); $("#akClose").focus(); return; }
       if (gross !== gross || bad) { toast("Type amounts as numbers, like 12500."); (gross !== gross ? $("#akGross") : bad.el).focus(); return; }
       costs = costs.filter(function (x) { return x.amt; }).map(function (x) { return { what: x.what || "Other", amt: x.amt }; });
-      var facts = { type: a.type, date: on, address: d0.address || "", gross: gross, spent: costs }, rid = d0.rec || "d" + Date.now().toString(36);
+      var facts = { type: a.type, date: on, address: d0.address || (pipeOf(c) === "seller" && c.listing && c.listing.address) || "", gross: gross, spent: costs }, rid = d0.rec || "d" + Date.now().toString(36);
       if (a.stage) {
         saveSettings({ deals: list.concat([Object.assign({ id: rid, contact: c.id, name: nm(c) }, facts)]) }); undoTask = function () { dropDeal(rid); };
+        if (pipeOf(c) === "seller") { var so = soldOffer(c, on), back0 = undoTask; Object.assign(f, so.f); undoTask = function () { back0(); so.undo(); }; }
         f.log = [{ d: today(), t: "Closed: " + (a.type === "listing" ? "sold a listing" : "helped a buyer") + (d0.address ? ", " + d0.address : "") }].concat(c.log || []).slice(0, 60);
         if (!c.kind) f.kind = a.type === "listing" ? "seller" : "buyer";
       } else saveSettings({ deals: list.map(function (r) { return r.id === rid ? Object.assign({}, r, facts) : r; }) });
-      f.deal = Object.assign({ address: "", build: "", cond: "", task: "" }, d0, { close: on, closed: on, rec: rid, gross: gross, spent: costs });
+      f.deal = Object.assign({ address: "", build: "", cond: "", task: "" }, d0, { address: facts.address, close: on, closed: on, rec: rid, gross: gross, spent: costs });
     } else {
       var addr = $("#akAddr").value.trim(); if (!addr) { toast(a.stage ? "Add the address, or tap Skip for now." : "Add the address."); $("#akAddr").focus(); return; }
       if ($("#akSub").value.trim()) addAskSub(); /* typed but not added yet: keep it */
@@ -985,6 +1018,7 @@
     return row("Gross commission", d.gross ? cash(d.gross) : "Not added yet") + (d.spent || []).map(function (x) { return row(x.what, "-" + cash(x.amt), "sub"); }).join("") + (d.gross && tot ? row("After what you spent", cash(d.gross - tot), "tot") : "");
   }
   function dealInfo(c) {
+    if (pipeOf(c) === "seller") return sellerInfo(c) + pastDeals(c);
     var d = c.deal, t = dealTask(c), h = "";
     if (!d) h = c.stage === "Under contract" ? '<button class="btn primary" type="button" data-act="dealedit" style="margin:0 8px 10px 0">Add the deal details</button>' : "";
     else {
@@ -993,8 +1027,161 @@
         (t ? (t.subs || []).filter(function (s) { return !d.closed || !s.done; }).map(function (s) { return '<label class="dsub"><input type="checkbox" data-dsub="' + esc(s.id) + '"' + (s.done ? " checked" : "") + "><span>" + esc(s.title) + "</span></label>"; }).join("") : "") +
         '<div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="dealedit">Edit details</button></div></div>';
     }
-    /* deals closed before this one stay listed */
-    return h + (S.settings.deals || []).filter(function (r) { return r.contact === c.id && !(d && d.rec && d.rec === r.id); }).map(function (r) { return '<p class="note" style="margin:0 0 8px">' + esc(["Earlier: " + fdate(r.date), r.address, r.gross ? cash(r.gross) + " gross" : ""].filter(Boolean).join(" · ")) + "</p>"; }).join("");
+    return h + pastDeals(c);
+  }
+  /* deals closed before this one stay listed */
+  function pastDeals(c) {
+    var d = c.deal;
+    return (S.settings.deals || []).filter(function (r) { return r.contact === c.id && !(d && d.rec && d.rec === r.id); }).map(function (r) { return '<p class="note" style="margin:0 0 8px">' + esc(["Earlier: " + fdate(r.date), r.address, r.gross ? cash(r.gross) + " gross" : ""].filter(Boolean).join(" · ")) + "</p>"; }).join("");
+  }
+
+  /* ---------- sellers ----------
+     c.listing = { id, address, on, task, items: [{ title, done }] }   the marketing checklist, one task with sub-tasks
+     c.offers  = [{ id, lst, n, on, price, conds: [{ what, date, done, task }], st: pending | fell | sold, end, why, note }]
+     Every accepted offer is its own entry, so the count is the number of offers this listing has had.
+     Each condition is a task on its waiver date, so it shows on Home and Tasks that day. */
+  var LIST_ITEMS = ["Seller Contract", "Photo", "Video", "MLS post", "Instagram post", "Instagram reel", "Facebook Marketplace", "TikTok"];
+  function nid(k) { return k + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36); }
+  function ownTask(id) { return id && TD ? TD.own().filter(function (t) { return t.id === id; })[0] || null : null; }
+  function synced() { return !!TD && TD._state().status === "saved"; }
+  function lstId(c) { return (c.listing || {}).id || ""; }
+  function offersOf(c) { var l = lstId(c); return (c.offers || []).filter(function (o) { return o.lst === l; }); }
+  function liveOffer(c) { return offersOf(c).filter(function (o) { return o.st === "pending"; }).pop() || null; }
+  function condsOf(o) { return (o.conds || []).map(function (q) { var t = o.st === "pending" && ownTask(q.task); return t ? Object.assign({}, q, { done: !!t.done }) : q; }); }
+  function condText(q) { return q.what + (q.done ? " waived" : ", waive by " + fdate(q.date)); }
+  function itemsOf(c) { var L = c.listing || {}, t = ownTask(L.task); return t ? (t.subs || []).map(function (s) { return { id: s.id, title: s.title, done: !!s.done }; }) : (L.items || []); }
+  function plain(items) { return items.map(function (s) { return { title: s.title, done: !!s.done }; }); }
+  function blankListing(c) { var f = c.listing && !(c.deal && c.deal.closed) ? {} : { listing: { id: nid("l"), address: "", on: today(), task: "", items: plain(LIST_ITEMS.map(function (t) { return { title: t }; })) } }; if (c.deal && c.deal.closed) f.deal = null; return f; }
+  function patchOffer(c, id, more) { return (c.offers || []).map(function (o) { return o.id === id ? Object.assign({}, o, more) : o; }); }
+  /* Ticks made on Home or Tasks are copied back here, so they last after the finished task is cleared away. */
+  function reconcile(c) {
+    if (!synced()) return; var f = {}, L = c.listing, o = liveOffer(c), t = L && ownTask(L.task), now;
+    if (t) { now = plain(itemsOf(c)); if (JSON.stringify(now) !== JSON.stringify(L.items || [])) f.listing = Object.assign({}, L, { items: now }); }
+    if (o) { now = condsOf(o); if (JSON.stringify(now) !== JSON.stringify(o.conds || [])) f.offers = patchOffer(c, o.id, { conds: now }); }
+    if (c.deal && !c.deal.closed && dealTask(c) && (c.deal.cond === "waived") !== waived(c)) f.deal = Object.assign({}, c.deal, { cond: waived(c) ? "waived" : "pending" });
+    if (Object.keys(f).length) save(c.id, f);
+  }
+  function tickListing(c, i, on) {
+    var L = c.listing, it = itemsOf(c)[i]; if (!it) return;
+    if (it.id) TD.toggleSub(L.task, it.id, on);
+    var items = plain(itemsOf(c)); items[i].done = on; save(c.id, { listing: Object.assign({}, L, { items: items }) });
+  }
+  function tickCond(c, i, on) {
+    var o = liveOffer(c); if (!o) return; var qs = condsOf(o).map(function (q) { return Object.assign({}, q); }); if (!qs[i]) return;
+    if (ownTask(qs[i].task)) TD.toggle(qs[i].task, on); qs[i].done = on; save(c.id, { offers: patchOffer(c, o.id, { conds: qs }) });
+  }
+  function sellerLine(c) {
+    var col = colOf(c), n = offersOf(c).length, o = liveOffer(c), it;
+    if (col === "Under contract" && o) { var open = condsOf(o).filter(function (q) { return !q.done; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }); return "Offer " + o.n + " · " + (open.length ? open[0].what.toLowerCase() + " by " + fdate(open[0].date) : (o.conds || []).length ? "conditions waived" : "no conditions"); }
+    if (col === "Listed" && c.listing) { it = itemsOf(c); return it.filter(function (x) { return x.done; }).length + " of " + it.length + " done" + (n ? " · " + n + (n === 1 ? " offer" : " offers") + " so far" : ""); }
+    if (col === "Closed" && n) return n + (n === 1 ? " offer" : " offers");
+    return c.city || "";
+  }
+  /* what each pop-up shows */
+  var sellerAsk = {
+    list: function (c, stage, who) {
+      var L = c.listing && !(c.deal && c.deal.closed) ? c.listing : null, has = L && (L.items || []).length;
+      A = { kind: "list", old: L, task: L && ownTask(L.task) ? L.task : "", gone: [], subs: has ? itemsOf(c).map(function (s) { return Object.assign({}, s); }) : LIST_ITEMS.map(function (t) { return { title: t, done: false }; }) };
+      return { title: stage ? "Listing " + who + "’s home" : "Listing details", body: '<label>Address<input class="field" id="akAddr" autocomplete="off" placeholder="123 Maple Street SW, Airdrie" value="' + esc(L ? L.address : "") + '"></label>' +
+        '<div><div class="lbl">Tick what is already done</div><div id="akSubs"></div><div class="row" style="margin-top:8px"><input class="field" style="flex:1;min-width:0" id="akSub" autocomplete="off" placeholder="Add something else" aria-label="Add something else"><button class="btn" type="button" data-ask="addsub">Add</button></div><p class="note" style="margin:8px 0 0">What is left goes on your Tasks.</p></div>' };
+    },
+    offer: function (c, stage, who) {
+      var o = liveOffer(c), qs = o ? condsOf(o) : [], n = o ? o.n : offersOf(c).length + 1;
+      A = { kind: "offer", offer: o, n: n, conds: o ? (qs.length ? qs.map(function (q) { return q.what; }) : ["none"]) : [], dates: {} };
+      qs.forEach(function (q) { A.dates[q.what] = q.date; });
+      return { title: "Offer " + n + " for " + who, body: (c.listing && c.listing.address ? '<p class="note" style="margin:0">' + esc(c.listing.address) + "</p>" : "") +
+        '<label>Offer price ($)<input class="field num" id="akPrice" inputmode="decimal" autocomplete="off" placeholder="Optional" value="' + esc(o && o.price || "") + '"></label>' +
+        '<div><div class="lbl">Conditions</div>' + pick("conds", [["Financing", "Financing"], ["Inspection", "Inspection"], ["none", "No conditions"]], A.conds) + '</div><div id="akDates" class="stack"></div>' };
+    },
+    fell: function (c, stage, who) {
+      var o = liveOffer(c) || offersOf(c).slice(-1)[0] || null, open = o ? condsOf(o).filter(function (q) { return !q.done; }) : [];
+      A = { kind: "fell", offer: o, why: open.length === 1 ? open[0].what + " not waived" : "" };
+      var opts = (o && o.conds && o.conds.length ? o.conds.map(function (q) { return q.what; }) : o ? [] : ["Financing", "Inspection"]).map(function (w) { return [w + " not waived", w + " not waived"]; });
+      return { title: "Why did offer " + (o ? o.n : offersOf(c).length + 1) + " fall through?", body: pick("why", opts.concat([["Buyer backed out", "Buyer backed out"], ["Other", "Other"]]), A.why) +
+        '<label>Note<textarea class="field" id="akNote" rows="2" placeholder="Optional"></textarea></label><p class="note" style="margin:0">It stays in ' + esc(who) + "’s profile. The next offer gets its own entry.</p>" };
+    }
+  };
+  function drawConds() {
+    var host = $("#akDates"); if (!host) return;
+    host.innerHTML = A.conds.filter(function (k) { return k !== "none"; }).map(function (k) { return "<label>" + esc(k) + ' waiver date<input class="field" type="date" data-cdate="' + esc(k) + '" value="' + esc(A.dates[k] || "") + '"></label>'; }).join("");
+  }
+  /* what each pop-up saves: { f: fields for the contact, undo: puts the tasks back } or nothing when an answer is missing */
+  var sellerSave = {
+    list: function (a, c) {
+      var addr = $("#akAddr").value.trim(); if (!addr) { toast(a.stage ? "Add the address, or tap Skip for now." : "Add the address."); $("#akAddr").focus(); return null; }
+      if ($("#akSub").value.trim()) addAskSub();
+      var tid = a.task, undo = null, before;
+      if (TD && tid) {
+        before = itemsOf(c); a.gone.forEach(function (x) { TD.removeSub(tid, x); });
+        a.subs.forEach(function (s) { var id = s.id || TD.addSub(tid, s.title); TD.toggleSub(tid, id, !!s.done); });
+      } else if (TD && a.subs.some(function (s) { return !s.done; })) {
+        tid = TD.add(nm(c) + ": listing " + addr, "", TD.todayStr(), { pil: "pro", steps: a.subs.map(function (s) { return s.title; }) }) || "";
+        var made = ownTask(tid); if (made) (made.subs || []).slice().forEach(function (s, i) { if (a.subs[i] && a.subs[i].done) TD.toggleSub(tid, s.id, true); });
+        undo = function () { TD.remove(tid); };
+      }
+      var f = { listing: { id: a.old ? a.old.id : nid("l"), address: addr, on: a.old ? a.old.on : today(), task: tid || "", items: plain(a.subs) } };
+      if (a.stage && c.deal && c.deal.closed) f.deal = null; /* a new home: the sold one stays under Earlier */
+      return { f: f, undo: undo };
+    },
+    offer: function (a, c) {
+      var price = amount($("#akPrice").value), picked = a.conds.filter(function (k) { return k !== "none"; });
+      if (price !== price) { toast("Type the price as a number, like 640000."); $("#akPrice").focus(); return null; }
+      if (!a.conds.length) { toast("Pick the conditions, or No conditions."); return null; }
+      var miss = picked.filter(function (k) { return !a.dates[k]; })[0]; if (miss) { toast("Add the " + miss.toLowerCase() + " waiver date."); document.querySelector('[data-cdate="' + miss + '"]').focus(); return null; }
+      var f = {}, old = a.offer ? condsOf(a.offer) : [], made = [];
+      if (!c.listing) Object.assign(f, blankListing(c));
+      var conds = picked.map(function (k) {
+        var q = old.filter(function (x) { return x.what === k; })[0], tid = q && ownTask(q.task) ? q.task : "";
+        if (tid) { if (q.date !== a.dates[k]) TD.update(tid, { date: a.dates[k] }); }
+        else if (TD && !(q && q.done)) { tid = TD.add(nm(c) + ": " + k.toLowerCase() + " waiver due", "", a.dates[k], { pil: "pro" }) || ""; made.push(tid); }
+        return { what: k, date: a.dates[k], done: !!(q && q.done), task: tid };
+      });
+      old.forEach(function (q) { if (picked.indexOf(q.what) < 0 && ownTask(q.task)) TD.remove(q.task); });
+      if (a.offer) f.offers = patchOffer(c, a.offer.id, { price: price, conds: conds });
+      else {
+        f.offers = (c.offers || []).concat([{ id: nid("o"), lst: (f.listing || c.listing).id, n: a.n, on: today(), price: price, conds: conds, st: "pending", end: "", why: "", note: "" }]);
+        f.log = [{ d: today(), t: "Offer " + a.n + " accepted" + (price ? ", " + cash(price) : "") }].concat(c.log || []).slice(0, 60);
+      }
+      return { f: f, undo: function () { made.forEach(function (t) { TD.remove(t); }); } };
+    },
+    fell: function (a, c) {
+      if (!a.why) { toast("Pick what happened."); return null; }
+      var f = {}, o = a.offer, end = { st: "fell", end: today(), why: a.why, note: $("#akNote").value.trim() }, gone = [], oldDeal = null, n = o ? o.n : offersOf(c).length + 1;
+      if (!c.listing) Object.assign(f, blankListing(c));
+      if (o) {
+        end.conds = condsOf(o); end.conds.forEach(function (q) { var t = ownTask(q.task); if (t && !t.done) { TD.remove(q.task); gone.push(q.task); } });
+        f.offers = patchOffer(c, o.id, end);
+      } else f.offers = (c.offers || []).concat([Object.assign({ id: nid("o"), lst: (f.listing || c.listing).id, n: n, on: today(), price: "", conds: [] }, end)]);
+      if (c.deal && c.deal.closed) { oldDeal = (S.settings.deals || []).filter(function (d) { return d.id === c.deal.rec; })[0]; f.deal = null; if (oldDeal) dropDeal(oldDeal.id); } /* it was marked sold: stop counting it */
+      f.log = [{ d: today(), t: "Offer " + n + " fell through: " + a.why.toLowerCase() }].concat(c.log || []).slice(0, 60);
+      return { f: f, undo: function () { gone.forEach(function (t) { TD.restore(t); }); if (oldDeal) saveSettings({ deals: (S.settings.deals || []).concat([oldDeal]) }); } };
+    }
+  };
+  /* Sold: the live offer becomes the one that closed, its conditions are waived and their tasks ticked. */
+  function soldOffer(c, on) {
+    var o = liveOffer(c), f = {}, ticked = [];
+    if (!c.listing) Object.assign(f, blankListing(c));
+    if (o) {
+      var qs = condsOf(o).map(function (q) { var t = ownTask(q.task); if (t && !t.done) { TD.toggle(q.task, true); ticked.push(q.task); } return Object.assign({}, q, { done: true }); });
+      f.offers = patchOffer(c, o.id, { st: "sold", end: on, conds: qs });
+    } else f.offers = (c.offers || []).concat([{ id: nid("o"), lst: (f.listing || c.listing).id, n: offersOf(c).length + 1, on: today(), price: "", conds: [], st: "sold", end: on, why: "", note: "" }]);
+    var L = c.listing, open = L && ownTask(L.task) && !ownTask(L.task).done ? L.task : ""; /* sold: what is left to post comes off your Tasks, the ticks stay in the profile */
+    if (open) { f.listing = Object.assign({}, L, { items: plain(itemsOf(c)), task: "" }); TD.remove(open); }
+    delete f.deal; return { f: f, undo: function () { if (open) TD.restore(open); ticked.forEach(function (t) { TD.toggle(t, false); }); } };
+  }
+  function sellerInfo(c) {
+    var L = c.listing, col = colOf(c), os = offersOf(c), d = c.deal && c.deal.closed ? c.deal : null, h = "";
+    var tick = function (attr, i, on, text) { return '<label class="dsub"><input type="checkbox" data-' + attr + '="' + i + '"' + (on ? " checked" : "") + "><span>" + esc(text) + "</span></label>"; };
+    var edit = function (v, text) { return '<div class="row" style="margin-top:8px"><button class="btn small" type="button" data-act="dealedit" data-v="' + v + '">' + text + "</button></div>"; };
+    if (d) h += '<div class="card deal"><b>' + (d.closed > today() ? "Sold, closing " : "Sold, closed ") + esc(fdate(d.closed)) + "</b>" + moneyRows(d) + edit("close", "Edit sale") + "</div>";
+    if (os.length || col === "Under contract") h += '<div class="card deal"><b>' + (os.length ? os.length + (os.length === 1 ? " offer" : " offers") : "No offer added yet") + "</b>" + os.slice().reverse().map(function (o) {
+      var live = o.st === "pending", line = { pending: "Accepted " + fdate(o.on), fell: "Fell through " + fdate(o.end) + ": " + String(o.why || "").toLowerCase(), sold: "This one sold" }[o.st];
+      return '<div class="offer ' + o.st + '"><div class="mline"><span>Offer ' + esc(o.n) + "</span><span>" + esc(o.price ? cash(o.price) : "") + '</span></div><div class="note">' + esc(line) + (o.note ? "<br>" + esc(o.note) : "") + "</div>" +
+        (live ? ((o.conds || []).length ? condsOf(o).map(function (q, i) { return tick("ocond", i, q.done, q.done ? q.what + " waived" : q.what + ", waive by " + fdate(q.date)); }).join("") : '<div class="note">No conditions</div>') + edit("offer", "Edit offer") : "") + "</div>";
+    }).join("") + (col === "Under contract" && !liveOffer(c) ? edit("offer", "Add the offer") : "") + "</div>";
+    if (L) { var it = itemsOf(c), left = it.filter(function (x) { return !x.done; }).length; h += '<div class="card deal"><b>' + esc(L.address || "Address not added") + '</b><div class="note">' + esc("Listed " + fdate(L.on) + " · " + (left ? it.length - left + " of " + it.length + " done" : "all done")) + "</div>" + it.map(function (s, i) { return tick("litem", i, s.done, s.title); }).join("") + edit("list", "Edit listing") + "</div>"; }
+    else if (["Listed", "Under contract", "Closed"].indexOf(col) >= 0) h += '<button class="btn primary" type="button" data-act="dealedit" data-v="list" style="margin:0 8px 10px 0">Add the listing details</button>';
+    return h;
   }
   function addToPipe(id, p) {
     var c = S.contacts.get(id); if (!c) return;
@@ -1102,7 +1289,7 @@
       var c = S.contacts.get(id); if (!c) return; var f = {};
       if (t) { f.temp = t; var cap = addDays(td, RHYTHM[t]); if (!c.next || c.next > cap) f.next = cap; }
       if (k) Object.assign(f, kindFields(c, k === c.kind ? "" : k));
-      if (st) f.stage = st;
+      if (st) f.stage = STORED[st] || st;
       if (tag && (c.tags || []).indexOf(tag) < 0) f.tags = (c.tags || []).concat([tag]);
       if (Object.keys(f).length) jobs.push([id, f]);
     });
@@ -1195,7 +1382,7 @@
       '<div class="two" style="margin-top:8px"><label>City<input class="field" id="shCity" value="' + esc(c.city) + '"></label><label>Province<select class="field" id="shProv">' + PROVS.map(function (p) { return "<option" + (p === c.province ? " selected" : "") + ">" + esc(p) + "</option>"; }).join("") + "</select></label></div>" +
       '<div class="sec-lbl">Stage</div><div id="shStage"></div><div class="sec-lbl">Temperature</div><div id="shTemp"></div><div class="sec-lbl">Type</div><div id="shKind"></div><div class="note" id="shPipe" style="margin-top:6px"></div>' +
       '<div class="sec-lbl">Next follow-up</div><div class="row"><input class="field" style="width:auto" id="shNext" type="date" value="' + esc(c.next) + '"><div id="shQuick" class="row"></div></div><div class="note" id="shLast2"></div>' +
-      '<div class="sec-lbl">Deal</div><div id="shDealInfo"></div><div id="shDeal"></div>' +
+      '<div class="sec-lbl" id="shDealLbl">Deal</div><div id="shDealInfo"></div><div id="shDeal"></div>' +
       '<div class="sec-lbl">Buyer profile</div><div id="shBuy"></div>' +
       '<div class="sec-lbl">Moments</div><div class="two"><label>Birthday<input class="field" id="shBday" type="date"></label><label>Closed with me<input class="field" id="shClose" type="date"></label></div><div class="note">Birthday year does not matter. These show on Clients the week they happen.</div>' +
       '<div class="sec-lbl">Family</div><div id="shFamily"></div><div class="card stack" style="margin-top:8px"><div class="two"><label>Name<input class="field" id="famName" placeholder="Shveta"></label><label>Relationship<select class="field" id="famRel">' + FAMRELS.map(function (r) { return "<option>" + esc(r) + "</option>"; }).join("") + '</select></label></div><div class="row" style="align-items:flex-end"><label style="flex:1;min-width:0">Birthday<input class="field" id="famBday" type="date"></label><button class="btn" type="button" data-act="addfam">Add</button></div><div class="note">Year does not matter. Their birthdays show on Today the week they happen, with a message to this contact.</div></div>' +
@@ -1294,8 +1481,8 @@
     $("#shName").textContent = nm(c);
     $("#shReach").innerHTML = reachRow(c);
     var pp = pipeOf(c), cl = colOf(c);
-    $("#shStage").innerHTML = chips("stage", pp ? PIPES[pp].stages.concat(["Nurture", "Past client", "Dead"]) : ["New", "Nurture", "Past client", "Dead"], cl || c.stage);
-    $("#shPipe").textContent = pp ? (cl ? "On the " + PIPES[pp].label + " board, " + cl + "." : "Not on the board right now (" + (c.stage || "New") + ").") : "Pick Buyer, Seller or Investor to put this contact on a board.";
+    $("#shStage").innerHTML = chips("stage", pp ? PIPES[pp].stages.concat(["Nurture", "Past client", "Dead"]) : ["New", "Nurture", "Past client", "Dead"], cl || c.stage, function (v) { return stName(pp, v); });
+    $("#shPipe").textContent = pp ? (cl ? "On the " + PIPES[pp].label + " board, " + stName(pp, cl) + "." : "Not on the board right now (" + (c.stage || "New") + ").") : "Pick Buyer, Seller or Investor to put this contact on a board.";
     $("#shTemp").innerHTML = chips("temp", TEMPS, c.temp, cap);
     $("#shKind").innerHTML = chips("kind", KINDS, c.kind, cap);
     var nx = $("#shNext"); if (nx && nx !== document.activeElement) nx.value = c.next || "";
@@ -1307,7 +1494,7 @@
     $("#shTags").innerHTML = (c.tags || []).map(function (t) { return '<span class="tag">' + esc(t) + '<button type="button" data-act="rmtag" data-t="' + esc(t) + '" aria-label="Remove tag ' + esc(t) + '">&times;</button></span>'; }).join("") || '<span class="note">No tags</span>';
     $("#shLog").innerHTML = (c.log || []).map(function (l) { return '<div class="logrow"><span class="d">' + esc(fdate(l.d)) + "</span><span>" + esc(l.t) + "</span></div>"; }).join("") || '<span class="note">Nothing logged yet.</span>';
     startTasks(); var di = dealInfo(c), dh = $("#shDealInfo"); if (dh.dataset.sig !== di) { dh.dataset.sig = di; dh.innerHTML = di; }
-    $("#shDeal").innerHTML = c.deal && c.deal.closed ? "" : '<button class="btn" type="button" data-act="dealmode">Mark closed</button>';
+    $("#shDeal").innerHTML = c.deal && c.deal.closed ? "" : '<button class="btn" type="button" data-act="dealmode">Mark ' + (pp === "seller" ? "sold" : "closed") + "</button>"; $("#shDealLbl").textContent = pp === "seller" ? "Listing and offers" : "Deal"; reconcile(c);
     $("#shOther").innerHTML = "Source: " + esc(c.source || "none") + (c.added ? " | Added " + esc(fdate(c.added)) : "") + (c.other ? "<br>Other numbers and emails: " + esc(c.other) : "") + (c.flags ? "<br>Flags: " + esc(c.flags) : "");
     updateWa();
     if (window.CDMailUI && $("#shMail")) window.CDMailUI.contactPart(c);
@@ -1425,7 +1612,7 @@
     else if (a === "addtag") { var inp = $("#shTagIn"), tg = cleanTag(inp.value); var c3 = S.contacts.get(S.sheetId); if (tg && (c3.tags || []).indexOf(tg) < 0) save(S.sheetId, { tags: (c3.tags || []).concat([tg]) }); inp.value = ""; }
     else if (a === "rmtag") { var c4 = S.contacts.get(S.sheetId); save(S.sheetId, { tags: (c4.tags || []).filter(function (x) { return x !== el.dataset.t; }) }); }
     else if (a === "addlog") { var li = $("#shLogIn"); logNote(S.sheetId, li.value, $("#shLogType").value); li.value = ""; }
-    else if (a === "dealedit") openAsk(S.sheetId, "", true);
+    else if (a === "dealedit") openAsk(S.sheetId, "", true, el.dataset.v);
     else if (a === "dealmode") openAsk(S.sheetId, "Closed", true);
     else if (a === "pipe") { S.pipe = el.dataset.v === "seller" ? "seller" : "buyer"; try { localStorage.setItem("cd.pipe", S.pipe); } catch (e) {} render(); }
     else if (a === "pickopen") openPick();
@@ -1464,6 +1651,7 @@
   });
   document.addEventListener("change", function (e) {
     var t = e.target, c = t.dataset && t.dataset.dsub && S.contacts.get(S.sheetId); if (c && c.deal) TD.toggleSub(c.deal.task, t.dataset.dsub, t.checked);
+    c = t.dataset && S.contacts.get(S.sheetId); if (c && t.dataset.litem) tickListing(c, +t.dataset.litem, t.checked); else if (c && t.dataset.ocond) tickCond(c, +t.dataset.ocond, t.checked);
   });
   /* Pipeline: board.js moves the card on screen, this saves it. */
   if (window.BOARD) Object.assign(window.BOARD.api, {

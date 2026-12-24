@@ -8,9 +8,9 @@ window.CRM = (function () {
   var OFFBOARD = ["Past client", "Dead"];
   var STAGES = {
     buyer: ["Cold", "Engaged", "Searching", "Under contract", "Closed"],
-    seller: ["Cold", "Consult set", "Listed", "Under contract", "Closed"]
+    seller: ["Cold", "Engaged", "CMA", "Listed", "Under contract", "Closed"]
   };
-  var LEGACY = { buyer: { "Contacted": "Engaged", "Meeting set": "Engaged", "Active": "Searching" }, seller: { "Contacted": "Cold", "Meeting set": "Consult set", "Active": "Listed" } };
+  var LEGACY = { buyer: { "Contacted": "Engaged", "Meeting set": "Engaged", "Active": "Searching" }, seller: { "Contacted": "Cold", "Meeting set": "Engaged", "Consult set": "Engaged", "Searching": "Engaged", "Active": "Listed" } };
 
   function pad(n) { return String(n).padStart(2, "0"); }
   function iso(d) { return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -33,12 +33,13 @@ window.CRM = (function () {
     if (STAGES[p].indexOf(st) >= 0) return st;
     return LEGACY[p][st] || "Cold";
   }
-  function stageLabel(c) { return (c.stage === "New" || !c.stage) ? "New" : (colOf(c) || c.stage); }
+  /* Sellers read Pending and Sold; what is saved stays Under contract and Closed, so counts and goals keep working. */
+  function stageLabel(c) { var s = (c.stage === "New" || !c.stage) ? "New" : (colOf(c) || c.stage); return pipeOf(c) === "seller" && { "Under contract": "Pending", "Closed": "Sold" }[s] || s; }
   /* Fields to save when a contact's Type changes, so the board and the stage stay in step. Mirrors kindFields() in app.js. */
   function kindFields(c, k) {
     var f = { kind: k }, p = k === "seller" ? "seller" : (k ? "buyer" : ""), st = c.stage || "New";
     if (p) { if (STAGES[p].indexOf(st) < 0 && st !== "New" && OFFBOARD.indexOf(st) < 0) f.stage = LEGACY[p][st] || "Cold"; }
-    else if (["Cold", "Engaged", "Searching", "Consult set", "Listed", "Contacted", "Meeting set", "Active"].indexOf(st) >= 0) f.stage = "Nurture";
+    else if (["Cold", "Engaged", "Searching", "Consult set", "CMA", "Listed", "Contacted", "Meeting set", "Active"].indexOf(st) >= 0) f.stage = "Nurture";
     return f;
   }
 
@@ -76,7 +77,7 @@ window.CRM = (function () {
       var col = colOf(c);
       if (col === "Under contract") out.under++;
       else if (col === "Listed") out.listed++;
-      else if (col === "Consult set") out.consult++;
+      else if (col === "CMA") out.consult++;
       else if (col === "Searching") out.searching++;
     });
     return out;

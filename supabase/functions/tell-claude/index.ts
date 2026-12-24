@@ -18,7 +18,7 @@ const MODEL = "claude-opus-5-5";
 // Claude Opus 5.5 list price per token (USD). Shown in the app as an approximate cost per note.
 const PRICE_IN = 4 / 1_000_000, PRICE_OUT = 20 / 1_000_000;
 
-const STAGES = ["New", "Cold", "Engaged", "Searching", "Consult set", "Listed", "Under contract", "Closed", "Past client", "Nurture", "Dead"];
+const STAGES = ["New", "Cold", "Engaged", "Searching", "CMA", "Listed", "Under contract", "Pending", "Closed", "Sold", "Past client", "Nurture", "Dead"];
 const TEMPS = ["hot", "warm", "cold", "stale"];
 const KINDS = ["buyer", "seller", "investor", ""];
 const SOURCES = ["Meta Ads", "Facebook Marketplace", "Open house", "Instagram", "Referral", "Friend or family", "SOI", "Phone contacts", "Door knock", "Flyer", "Other"];

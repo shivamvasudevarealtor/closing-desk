@@ -501,3 +501,6 @@ body.bd-on, body.bd-on * { cursor: grabbing !important; } body.bd-on .board { sc
 .ask .stack > label { display: grid; gap: 6px; } .ask input[type="date"] { max-width: 220px; } body:has(.sheet.ask) .toast { bottom: auto; top: calc(16px + env(safe-area-inset-top, 0px)); }
 .cost { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 8px; margin-bottom: 8px; } .costfoot { justify-content: space-between; align-items: center; }
 .mline { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font-size: 15px; font-variant-numeric: tabular-nums; } .mline.sub { color: var(--muted); padding: 3px 0; font-size: 14px; } .mline.tot { border-top: 1px solid var(--line); margin-top: 6px; font-weight: 600; } .deal .note + .mline { margin-top: 6px; }
+.asub .dsub { flex: 1; } .offer + .offer { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 4px; } .offer .mline { font-weight: 600; margin-top: 0; } .offer.fell .mline { color: var(--muted); font-weight: 500; }
+/* six seller stages fit side by side on a computer */
+@media (min-width: 1200px) { body[data-view="pipeline"] .board[data-pipe="seller"] { gap: 8px; } body[data-view="pipeline"] .board[data-pipe="seller"] .col { min-width: 176px; padding: 8px; } }

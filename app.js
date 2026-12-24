@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.17.0";
+  var APP_VERSION = "2.17.1";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,9 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.17.1", date: "2026-12-24", title: "Coming up is higher on the phone", items: [
+      "On a phone, Home shows Coming up above the five pillars."
+    ] },
     { v: "2.17.0", date: "2026-12-24", title: "Faster, safer, backed up every night", items: [
       "Your data is copied every night. Settings > Backup shows the last copy, and you can download any night.",
       "Pages open from the saved copy first, so moving around is quicker, with a soft fade between pages.",

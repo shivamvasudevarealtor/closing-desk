@@ -18,7 +18,7 @@ window.WISH = (function () {
     hi: "Naya Saal Mubarak Ho! 🎉\n\n2027 aapke aur aapke parivaar ke liye achhi sehat, khushiyan aur tarakki lekar aaye." + SIGN
   };
   var OCCASION = "New Year 2027";       // saved with each contact's style, change it for the next occasion
-  var MAX_RUN = 100, EACH = 7;   // seconds the Mac needs for one message, with no pause in between
+  var MAX_RUN = 1000, EACH = 4;   // seconds the Mac needs for one message, with no pause in between
   /* Canadian area codes. +1 is shared with the US, so the area code decides. */
   var CA = "204 226 236 249 250 257 263 289 306 343 354 365 367 368 382 403 416 418 428 431 437 438 450 468 474 506 514 519 548 579 581 584 587 604 613 639 647 672 683 705 709 742 753 778 780 782 807 819 825 867 873 879 902 905 942".split(" ");
   var WORDS = {};

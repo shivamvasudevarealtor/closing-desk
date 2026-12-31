@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.20.0";
+  var APP_VERSION = "2.20.1";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,10 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.20.1", date: "2026-12-31", title: "Send wishes to everyone at once", items: [
+      "One press of Send now covers everyone on the list, up to 1,000 people. Type a smaller number to send fewer.",
+      "The Mac keeps its screen awake during a send, so a long one is not cut off by the lock screen."
+    ] },
     { v: "2.20.0", date: "2026-12-31", title: "Wishes keep going when someone is not on WhatsApp", items: [
       "When a number is not on WhatsApp, the Mac puts the person on a Not on WhatsApp list and moves straight to the next one. The run no longer stops after three.",
       "That list is remembered, so they are left out of later sends too. Try again puts someone back with the same language, name and words.",

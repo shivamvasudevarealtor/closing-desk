@@ -342,6 +342,6 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 **Acceptance criteria**
 1. Shows every contact with a Canadian number, one at a time: English, Punjabi, Hindi or Skip.
 2. Name in front, optional Bro, Bhai or typed English words, translated into Punjabi and Hindi in English letters.
-3. Nothing is sent until Send is pressed and confirmed. The Mac then sends them one after another with no pause (about 7 seconds each), up to 100 at a time.
+3. Nothing is sent until Send is pressed and confirmed. The Mac then sends them one after another with no pause (a few seconds each), up to 1,000 at a time.
 4. Progress, Stop and results show on any device. Nobody is messaged twice unless chosen again on purpose.
 5. Test mode limits sending to one person, checked in the app and again on the Mac.

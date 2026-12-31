@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var Store = window.CDStore, W = window.WISH, CRM = window.CRM, app = document.getElementById("app");
-  var S = { status: "load", people: [], by: {}, doc: {}, mac: null, sent: {}, shared: {}, ask: null, view: "choose", forced: null, hist: [], again: "", confirm: false, limit: 50, err: "", q: "", busy: false };
+  var S = { status: "load", people: [], by: {}, doc: {}, mac: null, sent: {}, shared: {}, ask: null, view: "choose", forced: null, hist: [], again: "", confirm: false, limit: null, err: "", q: "", busy: false };
   var ops = [], saving = false, saveT = 0, saveErr = false, trT = 0, trBusy = "", trFail = "", card = null;
   var FRESH = 90000;                      // the Mac checks in every 20 seconds
 
@@ -338,12 +338,12 @@
     var list = (run && run.times) || []; if (!list.length) return null;
     var sum = list.reduce(function (a, x) { return a + x.ms; }, 0);
     return h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Time per contact" }), h("span", { class: "tn", text: (live ? "So far " : "Total ") + secs(sum) })]),
-      h("ul", { class: "ws-list ws-times" }, list.slice().reverse().map(function (x) { return h("li", {}, [h("b", { text: S.by[x.id] ? name(S.by[x.id]) : "Contact" }), h("span", { class: "tn", text: (x.s === "sent" ? "" : x.why === "nowa" ? "Not on WhatsApp · " : "Not sent · ") + secs(x.ms) })]); }))]);
+      h("ul", { class: "ws-list ws-times" }, list.slice(-60).reverse().map(function (x) { return h("li", {}, [h("b", { text: S.by[x.id] ? name(S.by[x.id]) : "Contact" }), h("span", { class: "tn", text: (x.s === "sent" ? "" : x.why === "nowa" ? "Not on WhatsApp · " : "Not sent · ") + secs(x.ms) })]); }))]);
   }
 
   /* ---------- send ---------- */
   function sendView() {
-    var g = group(), ready = g.wait.length, count = Math.min(Math.max(+S.limit || 1, 1), W.MAX_RUN, ready), ms = macState(), run = S.mac && S.mac.run, kids = [];
+    var g = group(), ready = g.wait.length, count = Math.min(Math.max(+(S.limit == null ? ready : S.limit) || 1, 1), W.MAX_RUN, ready), ms = macState(), run = S.mac && S.mac.run, kids = [];
     if (running()) {
       kids = [h("p", { class: "ws-big tn" }, [n(run.sent), h("small", { text: "of " + n(run.goal) + " sent" })]), h("div", { class: "ws-meter" }, [h("i", { style: "width:" + run.sent * 100 / Math.max(run.goal, 1) + "%" })]),
         h("div", { class: "ws-nowrow" }, [h("p", { role: "status", text: S.ask && S.ask.stop ? "Stopping." : run.now ? "Sending to " + run.now + "…" : run.note || "" }), run.now && run.since ? ticker(run.since) : null]),
@@ -362,8 +362,8 @@
         kids.push(h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: S.busy ? "Starting…" : "Yes, send now", disabled: S.busy || ms !== "ready", onclick: function () { start(count); } }), h("button", { class: "ws-btn", type: "button", text: "Not yet", onclick: function () { S.confirm = false; view(); } })]));
       } else if (ready) {
         var btn = h("button", { class: "ws-btn go", type: "button", text: "Send " + plural(count, "message", "messages"), disabled: ms !== "ready", onclick: function () { S.confirm = true; S.err = ""; view(); } });
-        var time = h("p", { class: "ws-fine" }), num = h("input", { class: "ws-in ws-num tn", type: "number", inputmode: "numeric", min: "1", max: String(W.MAX_RUN), value: String(S.limit), "aria-label": "How many to send this time", oninput: function () { S.limit = num.value; tell(); } });
-        var tell = function () { var k = Math.min(Math.max(+S.limit || 1, 1), W.MAX_RUN, ready), m = W.minutes(k); btn.textContent = "Send " + plural(k, "message", "messages"); time.textContent = "Takes " + (m < 1 ? "under a minute" : m < 90 ? "about " + m + " minutes" : "about " + (m / 60).toFixed(1) + " hours") + ". They go out one after another."; };
+        var time = h("p", { class: "ws-fine" }), num = h("input", { class: "ws-in ws-num tn", type: "number", inputmode: "numeric", min: "1", max: String(W.MAX_RUN), value: String(S.limit == null ? ready : S.limit), "aria-label": "How many to send this time", oninput: function () { S.limit = num.value; tell(); } });
+        var tell = function () { var k = Math.min(Math.max(+(S.limit == null ? ready : S.limit) || 1, 1), W.MAX_RUN, ready), m = W.minutes(k); btn.textContent = "Send " + plural(k, "message", "messages"); time.textContent = "Takes " + (m < 1 ? "under a minute" : m < 90 ? "about " + m + " minutes" : "about " + (m / 60).toFixed(1) + " hours") + ". They go out one after another."; };
         tell(); kids.push(h("div", { class: "ws-row" }, [num, btn]), time);
       } else kids.push(h("button", { class: "ws-btn", type: "button", text: "Choose people", onclick: function () { S.view = "choose"; draw(); } }));
       if (g.hold.length) kids.push(h("p", { class: "ws-fine", text: plural(g.hold.length, "message is", "messages are") + " held until the added words are translated." }), h("button", { class: "ws-btn sm", type: "button", text: "Translate now", onclick: function (e) { e.target.disabled = true; e.target.textContent = "Translating…"; var x = S.doc.picks[g.hold[0].id].extra; trFail = ""; Promise.resolve(translate(x)).then(function () { S.err = trFail ? "No translation yet for \"" + x + "\". Open the person and type it, or try again later." : ""; draw(); }); } }));

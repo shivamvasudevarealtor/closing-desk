@@ -25,7 +25,7 @@
   function st(id) { return W.status(S.doc, S.sent, id, S.by[id]); }
 
   /* ---------- saving: small changes are replayed on the latest saved copy, so another device's changes are kept ---------- */
-  function shapeDoc(d) { d = d || {}; d.v = 1; d.picks = d.picks || {}; d.words = d.words || {}; d.messages = d.messages || {}; d.style = d.style || {}; d.never = d.never || {}; return d; }
+  function shapeDoc(d) { d = d || {}; d.v = 1; d.picks = d.picks || {}; d.words = d.words || {}; d.messages = d.messages || {}; d.style = d.style || {}; d.never = d.never || {}; d.nowa = d.nowa || {}; return d; }
   function change(op, soon) { op(S.doc); ops.push(op); clearTimeout(saveT); saveT = setTimeout(flush, soon ? 0 : 1500); }
   function flush() {
     clearTimeout(saveT);
@@ -41,6 +41,8 @@
   }
   /* Remember how each person was written to, once their message really went out. */
   function remember() {
+    var f = W.found(S.doc, S.sent), off = f.off.filter(function (id) { return S.by[id]; }).map(function (id) { return [id, { at: S.doc.picks[id].at, num: W.digits(S.by[id].phone) }]; });
+    if (off.length || f.on.length) change(function (d) { off.forEach(function (x) { d.nowa[x[0]] = x[1]; }); f.on.forEach(function (id) { delete d.nowa[id]; }); }, true);
     var ids = W.unlogged(S.doc, S.sent); if (!ids.length) return;
     var got = ids.map(function (id) { return [id, clone(S.doc.picks[id])]; });
     change(function (d) { got.forEach(function (x) { W.log(d, x[0], x[1]); }); }, true);
@@ -94,7 +96,7 @@
 
   /* ---------- counts ---------- */
   function group() {
-    var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [], never: [] };
+    var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [], never: [], nowa: [] };
     S.people.forEach(function (c) { g[st(c.id)].push(c); });
     ["wait", "hold"].forEach(function (k) { g[k].sort(function (a, b) { return S.doc.picks[a.id].at - S.doc.picks[b.id].at; }); });
     if (S.doc.test) ["wait", "hold"].forEach(function (k) { g[k] = g[k].filter(function (c) { return testers().indexOf(c.id) >= 0; }); });
@@ -114,7 +116,7 @@
   }
   function meter() {
     if (!els.mac) return;
-    var g = group(), total = S.people.length - g.never.length || 1, ms = macState(), w = g.wait.length + g.hold.length, no = g.notsent.length + g.unsure.length;
+    var g = group(), total = S.people.length - g.never.length - g.nowa.length || 1, ms = macState(), w = g.wait.length + g.hold.length, no = g.notsent.length + g.unsure.length;
     els.mac.className = "ws-glass ws-mac " + (ms === "ready" ? "on" : ms === "off" ? "" : "bad");
     els.mac.textContent = ""; els.mac.appendChild(h("i"));
     els.mac.appendChild(document.createTextNode(running() ? "Mac is sending" : { ready: "Mac ready", off: "Mac sender off", locked: "Mac is locked", nopermission: "Mac needs permission" }[ms]));
@@ -152,8 +154,16 @@
   function label(id) {
     var s = st(id), p = S.doc.picks[id], l = p && W.LABEL[p.lang];
     if (W.blocked(S.doc, S.by[id])) return "Skipped permanently" + (s === "sent" ? ", already sent this time" : "");
+    if (noWa(id)) return "Not on WhatsApp";
     return { "": "Not chosen", skip: "Skipped", wait: l + ", on the list", hold: l + ", needs translating", sent: l + ", sent", notsent: l + ", not sent", unsure: "Check in WhatsApp" }[s];
   }
+  /* WhatsApp said this number has no account: found in this send, or remembered from an earlier one. */
+  function noWa(id) { var s = st(id), r = ((S.sent || {}).results || {})[id]; return s === "nowa" || (s === "notsent" && !!r && r.why === "nowa"); }
+  function again(ids) {
+    change(function (d) { ids.forEach(function (id) { W.retry(d, id); }); }, true);
+    if (ids.length === 1 && !st(ids[0])) open(ids[0]); else draw();
+  }
+  function againLine(c, sub) { return h("li", {}, [h("div", {}, [h("b", { text: name(c) }), h("p", { text: sub })]), h("button", { type: "button", text: "Try again", "aria-label": "Try again: " + name(c), onclick: function () { again([c.id]); } })]); }
   function chooseView() {
     var c = current(), box = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" }), done = lastDone();
     if (done) box.appendChild(done);
@@ -323,11 +333,12 @@
     (function go() { t.textContent = secs(Date.now() - since); setTimeout(function () { if (t.isConnected) go(); }, 100); })();
     return t;
   }
+  function gone(run) { return ((run && run.times) || []).filter(function (x) { return x.why === "nowa"; }).length; }
   function timesCard(run, live) {
     var list = (run && run.times) || []; if (!list.length) return null;
     var sum = list.reduce(function (a, x) { return a + x.ms; }, 0);
     return h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Time per contact" }), h("span", { class: "tn", text: (live ? "So far " : "Total ") + secs(sum) })]),
-      h("ul", { class: "ws-list ws-times" }, list.slice().reverse().map(function (x) { return h("li", {}, [h("b", { text: S.by[x.id] ? name(S.by[x.id]) : "Contact" }), h("span", { class: "tn", text: (x.s === "sent" ? "" : "Not sent · ") + secs(x.ms) })]); }))]);
+      h("ul", { class: "ws-list ws-times" }, list.slice().reverse().map(function (x) { return h("li", {}, [h("b", { text: S.by[x.id] ? name(S.by[x.id]) : "Contact" }), h("span", { class: "tn", text: (x.s === "sent" ? "" : x.why === "nowa" ? "Not on WhatsApp · " : "Not sent · ") + secs(x.ms) })]); }))]);
   }
 
   /* ---------- send ---------- */
@@ -336,6 +347,7 @@
     if (running()) {
       kids = [h("p", { class: "ws-big tn" }, [n(run.sent), h("small", { text: "of " + n(run.goal) + " sent" })]), h("div", { class: "ws-meter" }, [h("i", { style: "width:" + run.sent * 100 / Math.max(run.goal, 1) + "%" })]),
         h("div", { class: "ws-nowrow" }, [h("p", { role: "status", text: S.ask && S.ask.stop ? "Stopping." : run.now ? "Sending to " + run.now + "…" : run.note || "" }), run.now && run.since ? ticker(run.since) : null]),
+        gone(run) ? h("p", { class: "ws-fine", text: plural(gone(run), "person is", "people are") + " not on WhatsApp. They are on a list below and the Mac moved on." }) : null,
         h("p", { class: "ws-fine", text: "You can put your phone away. The Mac keeps going, as long as it stays unlocked and nobody uses it." }),
         h("button", { class: "ws-btn stop", type: "button", text: "Stop", disabled: !!(S.ask && S.ask.stop), onclick: stop })];
     } else if (waitingForMac()) {
@@ -360,8 +372,13 @@
     var box = h("div", { class: "ws-send" }, [h("section", { class: "ws-glass ws-card" }, kids)]), side = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" });
     var times = run && (running() || Date.now() - (run.end || 0) < 86400000) && !waitingForMac() ? timesCard(run, running()) : null;
     if (times) side.appendChild(times);
-    var bad = g.notsent.concat(g.unsure);
-    if (bad.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Not sent" }), h("span", { text: "May not be on WhatsApp" })]), h("ul", { class: "ws-list" }, bad.map(function (c) { return line(c, st(c.id) === "unsure" ? "May have been sent. Check in WhatsApp." : CRM.fphone(c.phone), "Open"); }))]));
+    var off = S.people.filter(function (c) { return noWa(c.id); }), miss = g.notsent.filter(function (c) { return !noWa(c.id); });
+    if (g.unsure.length || miss.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Not sent" }), h("span", { class: "tn", text: n(g.unsure.length + miss.length) })]),
+      h("ul", { class: "ws-list" }, g.unsure.map(function (c) { return line(c, "May have been sent. Check in WhatsApp.", "Open"); }).concat(miss.map(function (c) { return againLine(c, "The chat did not open. " + CRM.fphone(c.phone)); }))),
+      miss.length > 1 ? h("button", { class: "ws-btn sm", type: "button", text: "Put all " + n(miss.length) + " back on the list", onclick: function () { again(miss.map(function (c) { return c.id; })); } }) : null]));
+    if (off.length) side.appendChild(h("details", { class: "ws-glass ws-card ws-never", open: S.offOpen !== false, ontoggle: function (e) { S.offOpen = e.target.open; } }, [h("summary", {}, ["Not on WhatsApp ", h("span", { class: "tn", text: n(off.length) })]),
+      h("p", { class: "ws-fine", text: "Left out of later sends too. They are still in Clients, so you can call, text or email them." }),
+      h("ul", { class: "ws-list" }, off.map(function (c) { return againLine(c, CRM.fphone(c.phone)); }))]));
     var up = g.wait.concat(g.hold);
     if (up.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Up next" }), h("span", { class: "tn", text: n(up.length) })]), h("ul", { class: "ws-list" }, up.slice(0, 100).map(function (c) {
       var p = S.doc.picks[c.id], w = W.word(S.doc, p.extra, p.lang); return line(c, W.LABEL[p.lang] + " · " + (w === null ? "needs translating: " + p.extra : W.render(W.message(S.doc, p.lang), p.name || "", w).split("\n")[0]), "Change");

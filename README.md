@@ -176,6 +176,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 - Choices, messages and results are private rows in `os_docs` (`wishes`, `wishes-ask`, `wishes-mac`, `wishes-sent`, `wishes-need`, `wishes-words`). No new table is needed.
 - It remembers how each person was written to (language, name in front, added words, occasion) in `style` inside the `wishes` row, and suggests it next time. Clear `picks` for a new occasion, never `style`, and change `OCCASION` in `wishes-core.js`. Test mode is not remembered.
 - **Skip permanently** (v2.19): people who must never be messaged from here (other realtors, for example) are in `never` inside the `wishes` row, by contact id and number. Never clear it with the picks. Anything new that sends on WhatsApp, such as builder deals (PLN-021), must leave out everyone for whom `WISH.blocked(doc, contact)` is true. It does not affect Clients or the Email tab.
+- **Not on WhatsApp** (v2.20): when WhatsApp says a number has no account, the Mac writes `why: "nowa"` in `wishes-sent`, goes on to the next person, and the app keeps them in `nowa` inside the `wishes` row (contact id and number). Like `never`, keep it when clearing the picks. A new kind of send must leave out `WISH.offWa(doc, contact)` too.
 - Translation of typed words: deploy `supabase/functions/translate-wish` (same Anthropic key as Tell Claude), then set `wishTranslate: true` in `config.js`.
 
 ## Files

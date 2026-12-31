@@ -23,6 +23,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-016 | Home redesign: Today's five, log from Home, layouts for phone, tablet and laptop (Home only) | Realtor OS / Home | P0 | v2.9 | Review |
 | PLN-017 | 2027 MAP: yearly plan page ($220K gross, 24 deals, monthly rhythm) linked from Home's goals card | Realtor OS / Home | P0 | v2.10 | Review |
 | PLN-019 | WhatsApp wishes: choose a language per person on any device, press Send, the Mac sends | Realtor OS / Wishes | P0 | v2.12 | Live |
+| PLN-036 | Wishes: a number not on WhatsApp goes on a list and the run continues; remembered for later sends | Realtor OS / Wishes, Mac sender | P0 | v2.20 | Review |
 | PLN-035 | Wishes: Skip permanently, kept for every later send including builder deals | Realtor OS / Wishes | P0 | v2.19 | Live |
 | PLN-034 | Phone: the page slides left or right when you change tabs | Realtor OS / All pages | P1 | v2.18 | Live |
 | PLN-033 | Home on phones: Coming up above the five pillars | Realtor OS / Home | P1 | v2.17.1 | Live |
@@ -37,7 +38,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-024 | Home: five pillars and one calendar list (two lines a row) first, slim people list, the Clients contact box | Realtor OS / Home | P0 | v2.13 | Live |
 | PLN-022 | Security check: signed WhatsApp requests, sign-out clears the device, tighter page rules, calendar function checks the login | Realtor OS / All pages | P0 | v2.12.1 | Live |
 | PLN-023 | Give the scheduled AI tasks a limited database login that can't read contacts | Realtor OS / Automations | P1 | - | Dropped: own Claude tasks may read contacts |
-| PLN-021 | Send builder deals on WhatsApp with the wishes tool, suggesting each contact's last language, name and words, and leaving out everyone skipped permanently (PLN-035) | Realtor OS / Wishes | P1 | - | Idea |
+| PLN-021 | Send builder deals on WhatsApp with the wishes tool, suggesting each contact's last language, name and words, and leaving out everyone skipped permanently (PLN-035) or not on WhatsApp (PLN-036) | Realtor OS / Wishes | P1 | - | Idea |
 | PLN-020 | Glass look on every page (glass.css), wishes button on Home, Vacation week removed | Realtor OS / All pages | P0 | v2.12 | Live |
 
 ## PLN-001: Vacation week plan workspace

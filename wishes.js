@@ -22,10 +22,10 @@
   function n(x) { return Number(x).toLocaleString("en-CA"); }
   function plural(x, one, many) { return n(x) + " " + (x === 1 ? one : many); }
   function name(c) { return W.full(c) || CRM.fphone(c.phone); }
-  function st(id) { return W.status(S.doc, S.sent, id); }
+  function st(id) { return W.status(S.doc, S.sent, id, S.by[id]); }
 
   /* ---------- saving: small changes are replayed on the latest saved copy, so another device's changes are kept ---------- */
-  function shapeDoc(d) { d = d || {}; d.v = 1; d.picks = d.picks || {}; d.words = d.words || {}; d.messages = d.messages || {}; d.style = d.style || {}; return d; }
+  function shapeDoc(d) { d = d || {}; d.v = 1; d.picks = d.picks || {}; d.words = d.words || {}; d.messages = d.messages || {}; d.style = d.style || {}; d.never = d.never || {}; return d; }
   function change(op, soon) { op(S.doc); ops.push(op); clearTimeout(saveT); saveT = setTimeout(flush, soon ? 0 : 1500); }
   function flush() {
     clearTimeout(saveT);
@@ -94,7 +94,7 @@
 
   /* ---------- counts ---------- */
   function group() {
-    var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [] };
+    var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [], never: [] };
     S.people.forEach(function (c) { g[st(c.id)].push(c); });
     ["wait", "hold"].forEach(function (k) { g[k].sort(function (a, b) { return S.doc.picks[a.id].at - S.doc.picks[b.id].at; }); });
     if (S.doc.test) ["wait", "hold"].forEach(function (k) { g[k] = g[k].filter(function (c) { return testers().indexOf(c.id) >= 0; }); });
@@ -114,7 +114,7 @@
   }
   function meter() {
     if (!els.mac) return;
-    var g = group(), total = S.people.length || 1, ms = macState(), w = g.wait.length + g.hold.length, no = g.notsent.length + g.unsure.length;
+    var g = group(), total = S.people.length - g.never.length || 1, ms = macState(), w = g.wait.length + g.hold.length, no = g.notsent.length + g.unsure.length;
     els.mac.className = "ws-glass ws-mac " + (ms === "ready" ? "on" : ms === "off" ? "" : "bad");
     els.mac.textContent = ""; els.mac.appendChild(h("i"));
     els.mac.appendChild(document.createTextNode(running() ? "Mac is sending" : { ready: "Mac ready", off: "Mac sender off", locked: "Mac is locked", nopermission: "Mac needs permission" }[ms]));
@@ -147,35 +147,53 @@
     if (S.forced && pool.indexOf(S.by[S.forced]) >= 0) return S.by[S.forced];
     var next = pool.filter(function (c) { return !st(c.id); })[0];
     /* In a test, people who already got a message come round again, so the test can be repeated. */
-    return next || (t.length ? pool.filter(function (c) { return !/^(wait|hold|skip)$/.test(st(c.id)); })[0] : null) || null;
+    return next || (t.length ? pool.filter(function (c) { return !/^(wait|hold|skip|never)$/.test(st(c.id)); })[0] : null) || null;
   }
   function label(id) {
     var s = st(id), p = S.doc.picks[id], l = p && W.LABEL[p.lang];
+    if (W.blocked(S.doc, S.by[id])) return "Skipped permanently" + (s === "sent" ? ", already sent this time" : "");
     return { "": "Not chosen", skip: "Skipped", wait: l + ", on the list", hold: l + ", needs translating", sent: l + ", sent", notsent: l + ", not sent", unsure: "Check in WhatsApp" }[s];
   }
   function chooseView() {
     var c = current(), box = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" }), done = lastDone();
     if (done) box.appendChild(done);
     if (!c) box.appendChild(h("section", { class: "ws-glass ws-card" }, [h("h2", { class: "ws-big", style: "font-size:34px", text: S.people.length ? "Everyone is chosen" : "No Canadian numbers found" }), S.people.length ? h("button", { class: "ws-btn go", type: "button", text: "Review and send", onclick: function () { S.view = "send"; draw(); } }) : null]));
-    else box.appendChild(personCard(c));
-    if (!S.doc.test) box.appendChild(finder());
+    else box.appendChild(W.blocked(S.doc, c) ? blockedCard(c) : personCard(c));
+    if (!S.doc.test) { box.appendChild(finder()); var gone = neverList(); if (gone) box.appendChild(gone); }
     return box;
   }
   /* The green tick for the last person, with a way back to them. */
   function lastDone() {
-    S.hist = S.hist.filter(function (i) { return S.by[i] && /^(wait|hold|skip)$/.test(st(i)); });
+    S.hist = S.hist.filter(function (i) { return S.by[i] && (/^(wait|hold|skip)$/.test(st(i)) || W.blocked(S.doc, S.by[i])); });
     var id = S.hist[S.hist.length - 1]; if (!id || id === S.forced) return null;
-    var p = S.doc.picks[id], skip = p.lang === "skip";
+    var p = S.doc.picks[id], never = W.blocked(S.doc, S.by[id]), skip = never || p.lang === "skip";
     return h("div", { class: "ws-glass ws-done" + (S.fresh ? " new" : ""), role: "status" }, [
       h("i", { class: skip ? "skip" : "", "aria-hidden": "true", text: skip ? "–" : "✓" }),
-      h("p", {}, [h("b", { text: name(S.by[id]) }), skip ? "Skipped" : W.LABEL[p.lang] + " added to send list"]),
-      h("button", { class: "ws-btn sm", type: "button", text: "Go back", "aria-label": "Go back to " + name(S.by[id]), onclick: back })]);
+      h("p", {}, [h("b", { text: name(S.by[id]) }), never ? "Skipped permanently" : skip ? "Skipped" : W.LABEL[p.lang] + " added to send list"]),
+      h("button", { class: "ws-btn sm", type: "button", text: never ? "Undo" : "Go back", "aria-label": (never ? "Undo: allow messages to " : "Go back to ") + name(S.by[id]), onclick: back })]);
   }
   function select(l) {
     card.lang = l; card.err.textContent = ""; S.again = "";
     W.LANGS.forEach(function (k) { card.tile[k].classList.toggle("on", k === l); card.tile[k].setAttribute("aria-pressed", String(k === l)); });
     card.add.disabled = !l;
     card.add.textContent = !l ? "Pick a message" : /^(wait|hold)$/.test(st(card.c.id)) ? "Update send list" : "Add to send list";
+  }
+  function who(c) {
+    var sub = [c.city || c.province, c.rel === "Lead" ? "Lead" : "", CRM.fphone(c.phone)].filter(Boolean).join(" · ");
+    return h("div", { class: "ws-who" }, [h("span", { class: "ws-av", "aria-hidden": "true", text: W.full(c) ? CRM.initials({ first: W.greet(c) || c.first, last: (c.last || "").replace(/[^\p{L}]/gu, "") }) : "#" }), h("div", {}, [h("h2", { text: name(c) }), h("p", { text: sub })])]);
+  }
+  /* Someone skipped permanently, opened from the search or the list. */
+  function blockedCard(c) {
+    return h("section", { class: "ws-glass ws-card" }, [who(c),
+      h("p", { class: "ws-fine", text: "Skipped permanently. This person is not asked about and gets no WhatsApp messages from here, now or later. They are still in Clients." }),
+      h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: "Allow messages again", onclick: function () { change(function (d) { W.allow(d, c); }, true); S.forced = c.id; draw(); } }),
+        h("button", { class: "ws-btn", type: "button", text: "Next person", onclick: function () { S.forced = null; draw(); } })])]);
+  }
+  function neverList() {
+    var all = S.people.filter(function (c) { return W.blocked(S.doc, c); }); if (!all.length) return null;
+    return h("details", { class: "ws-glass ws-card ws-never", open: !!S.neverOpen, ontoggle: function (e) { S.neverOpen = e.target.open; } }, [h("summary", {}, ["Skipped permanently ", h("span", { class: "tn", text: n(all.length) })]),
+      h("ul", { class: "ws-list" }, all.slice(0, 100).map(function (c) { return line(c, CRM.fphone(c.phone), "Open"); })),
+      all.length > 100 ? h("p", { class: "ws-fine", text: "And " + n(all.length - 100) + " more. Use the search above to find someone." }) : null]);
   }
   function personCard(c) {
     var p = S.doc.picks[c.id], old = p && p.lang !== "skip" ? p : null, s = st(c.id), last = p ? null : S.doc.style[c.id];
@@ -193,13 +211,14 @@
       f.txt[l] = h("span");
       return f.tile[l] = h("button", { class: "ws-lang", type: "button", "data-l": l, onclick: function () { select(l); } }, [h("strong", {}, [W.LABEL[l], old && old.lang === l && s === "sent" ? h("small", { text: "Sent" }) : null, h("i", { "aria-hidden": "true", text: "✓" })]), f.txt[l]]);
     }));
-    var sub = [c.city || c.province, c.rel === "Lead" ? "Lead" : "", CRM.fphone(c.phone)].filter(Boolean).join(" · ");
     var el = h("section", { class: "ws-glass ws-card" }, [
-      h("div", { class: "ws-who" }, [h("span", { class: "ws-av", "aria-hidden": "true", text: W.full(c) ? CRM.initials({ first: W.greet(c) || c.first, last: (c.last || "").replace(/[^\p{L}]/gu, "") }) : "#" }), h("div", {}, [h("h2", { text: name(c) }), h("p", { text: sub })])]),
+      who(c),
       last ? h("p", { class: "ws-last" }, [h("b", { text: "Last time" }), W.LABEL[last.lang] + (last.name ? ", to \u201c" + last.name + "\u201d" : ", no name") + (last.extra ? ", with \u201c" + last.extra + "\u201d" : "") + " (" + last["for"] + ")"]) : null,
       h("div", { class: "ws-form" }, [h("label", { class: "ws-f" }, ["Name in the message", f.name]), h("div", { class: "ws-f" }, ["Add after New Year", h("div", { class: "ws-chips" }, f.chips.concat([f.extra]))]), f.tr, f.trNote]),
       langs, f.err,
-      h("div", { class: "ws-acts" }, [h("button", { class: "ws-btn", type: "button", text: "Skip", onclick: function () { choose("skip"); } }), f.add = h("button", { class: "ws-btn go", type: "button", onclick: function () { choose(card.lang); } })])
+      h("div", { class: "ws-acts" + (S.doc.test ? "" : " three") }, [h("button", { class: "ws-btn", type: "button", text: "Skip", onclick: function () { choose("skip"); } }),
+        S.doc.test ? null : h("button", { class: "ws-btn never", type: "button", text: "Skip permanently", onclick: never }),
+        f.add = h("button", { class: "ws-btn go", type: "button", onclick: function () { choose(card.lang); } })])
     ]);
     select(old && s !== "sent" ? old.lang : last ? last.lang : null); fill(); return el;
   }
@@ -269,11 +288,21 @@
     if (l !== "skip" && x.extra) pick.extra = x.extra;
     if (S.doc.test) pick.test = true;
     change(function (d) { d.picks[id] = pick; });
+    done(id);
+  }
+  function done(id) {
     S.hist = S.hist.filter(function (i) { return i !== id; }).concat([id]); S.forced = null; S.q = "";
     S.fresh = true; draw(); S.fresh = false;
     if (window.scrollY > 260 && app.scrollIntoView) els.seg.scrollIntoView({ block: "start" });
   }
-  function back() { var id = S.hist.pop(); if (id) { S.forced = id; S.q = ""; draw(); } }
+  /* Realtors and people he does not want to reach: out of this send and every later one. */
+  function never() {
+    if (!card || S.doc.test) return;
+    var c = card.c, sent = st(c.id) === "sent";
+    if (inRun(c.id)) { card.err.textContent = "This message is being sent now. Press Stop first to change it."; return; }
+    S.again = ""; change(function (d) { W.block(d, c, sent); }, true); done(c.id);
+  }
+  function back() { var id = S.hist.pop(), c = S.by[id]; if (id) { if (W.blocked(S.doc, c)) change(function (d) { W.allow(d, c); }, true); S.forced = id; S.q = ""; draw(); } }
   function open(id) { S.forced = id; S.view = "choose"; S.q = ""; S.again = ""; draw(); window.scrollTo(0, 0); }
   function finder() {
     var list = h("ul", { class: "ws-list" });
@@ -344,8 +373,9 @@
     if (S.busy) return; S.busy = true; S.err = ""; view();
     flush().then(function (ok) {
       if (!ok) throw new Error("save");
-      return Promise.all([Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent")]);
+      return Promise.all([Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent"), Store.getOsDoc("wishes")]);
     }).then(function (r) {
+      if (r[2]) take(r[2]);                                  // someone may have been skipped on another device a moment ago
       S.mac = r[0]; S.sent = r[1] || {}; rev = S.mac && S.mac.rev;
       if (macState() !== "ready") throw new Error("mac");
       if (running()) throw new Error("run");

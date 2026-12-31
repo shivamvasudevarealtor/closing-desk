@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.18.0";
+  var APP_VERSION = "2.19.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,11 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.19.0", date: "2026-12-31", title: "Skip permanently in wishes", items: [
+      "New Year wishes has a Skip permanently button, for realtors and anyone you do not want to reach. They are not asked about again and get no WhatsApp messages from there, now or for the next occasion.",
+      "Undo is right there after a tap. Skipped permanently, at the bottom of Choose, lists them so you can allow someone again.",
+      "They stay in Clients. Plain Skip still means only this time."
+    ] },
     { v: "2.18.0", date: "2026-12-24", title: "Tabs slide on the phone", items: [
       "Tapping a tab slides the page left or right, and the bottom bar stays still. Needs iOS 18.2 or newer."
     ] },

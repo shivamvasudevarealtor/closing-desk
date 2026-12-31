@@ -1,7 +1,7 @@
 /* WhatsApp wishes: the rules. Who can get a message, what each message says, and where each person stands.
    Pure functions: no page access, nothing is saved here. Used by wishes.js.
    Rows in os_docs (each has one writer, so the phone and the Mac never overwrite each other):
-     wishes       this app      messages, words, picks, test
+     wishes       this app      messages, words, picks, style, never, test
      wishes-ask   this app      the list to send now, or a stop
      wishes-mac   the Mac       when it was last seen, and the run in progress
      wishes-sent  the Mac       what happened to each pick
@@ -57,11 +57,29 @@ window.WISH = (function () {
     return (name ? name + ", " : "") + a + b;
   }
   function message(doc, lang) { return (((doc && doc.messages) || {})[lang] || MESSAGES[lang]).replace("IG: @realtor.shivamvasudeva", IG); }
-  /* Where a person stands: "" not chosen, skip, wait, hold (needs translating), sent, notsent, unsure */
-  function status(doc, sent, id) {
-    var p = ((doc && doc.picks) || {})[id]; if (!p) return "";
+  /* Skipped permanently: people who never get a WhatsApp message from this app, for this occasion or any later send.
+     Lives in the row wishes as never[contact id] = { at, num } and is never cleared with the picks.
+     The number counts too, so a second card for the same person stays out. Any new kind of send must check this. */
+  function blocked(doc, c) {
+    var v = (doc && doc.never) || {}; if (!c) return false; if (v[c.id]) return true;
+    var d = digits(c.phone); if (d) for (var k in v) if (v[k].num === d) return true;
+    return false;
+  }
+  function block(doc, c, keepPick) {
+    doc.never = doc.never || {}; doc.never[c.id] = { at: Date.now(), num: digits(c.phone) };
+    if (!keepPick && doc.picks) delete doc.picks[c.id];       // off the send list; a message already sent stays on record
+  }
+  function allow(doc, c) {
+    var v = doc.never || {}, d = digits(c.phone);
+    Object.keys(v).forEach(function (k) { if (k === c.id || (d && v[k].num === d)) delete v[k]; });
+  }
+  /* Where a person stands: "" not chosen, skip, wait, hold (needs translating), sent, notsent, unsure, never.
+     Pass the contact (c) to include never. */
+  function status(doc, sent, id, c) {
+    var p = ((doc && doc.picks) || {})[id], r = ((sent && sent.results) || {})[id];
+    if (blocked(doc, c) && !(p && r && r.pick === p.at && r.s === "sent")) return "never";
+    if (!p) return "";
     if (p.lang === "skip") return "skip";
-    var r = ((sent && sent.results) || {})[id];
     if (r && r.pick === p.at) return r.s;
     return word(doc, p.extra, p.lang) === null ? "hold" : "wait";
   }
@@ -84,5 +102,5 @@ window.WISH = (function () {
     doc.style[id] = Object.assign({}, now, { past: (s.past || []).concat([now]).slice(-10) });
   }
   function minutes(n) { return n * EACH < 60 ? 0 : Math.round(n * EACH / 60); }
-  return { LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log };
+  return { LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log, blocked: blocked, block: block, allow: allow };
 })();

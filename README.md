@@ -175,6 +175,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 - Every send request is signed with a code made on the Mac (`link.json` in the sender's folder) and typed once into each device (`cd.maclink` in localStorage). The Mac ignores unsigned, changed, old or repeated requests. Never store the code in the database or this repo. Signing out removes it from the device.
 - Choices, messages and results are private rows in `os_docs` (`wishes`, `wishes-ask`, `wishes-mac`, `wishes-sent`, `wishes-need`, `wishes-words`). No new table is needed.
 - It remembers how each person was written to (language, name in front, added words, occasion) in `style` inside the `wishes` row, and suggests it next time. Clear `picks` for a new occasion, never `style`, and change `OCCASION` in `wishes-core.js`. Test mode is not remembered.
+- **Skip permanently** (v2.19): people who must never be messaged from here (other realtors, for example) are in `never` inside the `wishes` row, by contact id and number. Never clear it with the picks. Anything new that sends on WhatsApp, such as builder deals (PLN-021), must leave out everyone for whom `WISH.blocked(doc, contact)` is true. It does not affect Clients or the Email tab.
 - Translation of typed words: deploy `supabase/functions/translate-wish` (same Anthropic key as Tell Claude), then set `wishTranslate: true` in `config.js`.
 
 ## Files

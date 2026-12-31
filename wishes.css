@@ -69,6 +69,8 @@ textarea.ws-in { padding: 14px 16px; min-height: 230px; line-height: 1.5; resize
 .ws-btn.go { border: 0; background: var(--gold); color: var(--on-gold); box-shadow: 0 12px 30px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.5); }
 .ws-btn.stop { color: var(--hot); border-color: var(--hot); }
 .ws-btn.sm { min-height: 44px; padding: 0 16px; font-size: 14px; }
+.ws-acts .never { line-height: 1.15; }
+.ws-never summary { cursor: pointer; min-height: 44px; display: list-item; align-content: center; font-weight: 600; font-size: 15.5px; } .ws-never summary span { margin-left: 6px; color: var(--muted); }
 .ws-note { font-size: 14px; line-height: 1.5; color: var(--hot); } .ws-note:empty { display: none; }
 
 .ws-lang strong i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 13px var(--font); background: var(--gold); color: var(--on-gold); margin-left: auto; visibility: hidden; }
@@ -105,7 +107,7 @@ textarea.ws-in { padding: 14px 16px; min-height: 230px; line-height: 1.5; resize
   .ws-langs, .ws-msgs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ws-lang { padding: 20px; } .ws-lang span { -webkit-line-clamp: unset; display: block; }
   .ws-seg { width: 460px; }
-  .ws-acts { justify-content: start; grid-template-columns: 180px 260px; }
+  .ws-acts { justify-content: start; grid-template-columns: 180px 260px; } .ws-acts.three { grid-template-columns: 120px auto 240px; }
 }
 .ws-msgs { display: grid; gap: 16px; }
 @media (min-width: 1100px) { .ws-send { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: start; } }
@@ -126,7 +128,7 @@ textarea.ws-in { padding: 14px 16px; min-height: 230px; line-height: 1.5; resize
   .ws-two { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .ws-langs { gap: 8px; }
   .ws-lang { padding: 7px 16px; gap: 0; border-radius: 20px; min-height: 56px; }
-  .ws-acts { grid-template-columns: 1fr 2fr; }
+  .ws-acts { grid-template-columns: 1fr 2fr; } .ws-acts.three { grid-template-columns: minmax(62px, 1fr) minmax(98px, 1.4fr) minmax(0, 2fr); gap: 8px; } .ws-acts.three .ws-btn { padding: 0 8px; font-size: 14.5px; } .ws-acts.three .never { font-size: 13px; }
   .ws-acts .ws-btn { -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); } .ws-acts .go:disabled { opacity: 1; background: var(--fill2); color: var(--muted); box-shadow: none; }
   .ws-card .ws-in, .ws-chip { min-height: 44px; } .ws-card { gap: 10px; padding: 14px 16px; } .ws-seg button { min-height: 42px; }
   .ws-lang strong { font-size: 15.5px; }

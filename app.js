@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.21.1";
+  var APP_VERSION = "2.22.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,10 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.22.0", date: "2027-01-01", title: "Archived contacts", items: [
+      "More has an Archived contacts section: people taken out of your contact list but not deleted.",
+      "Search by name or number, filter by reason, and press Restore to bring someone back with their notes and history."
+    ] },
     { v: "2.21.1", date: "2027-01-01", title: "Try again with +1 (temporary)", items: [
       "Wishes: on the Canada list, Not on WhatsApp has a button to try everyone once more with the number written as +1."
     ] },
@@ -1487,6 +1491,44 @@
       return saveFile("closing-desk-backup-" + d + ".json", JSON.stringify({ format: j.format, version: j.version, exported: j.exported, settings: j.settings, contacts: j.contacts }), "application/json").then(function (ok) { if (ok) toast("Backup saved: " + j.contacts.length + " contacts"); });
     }).catch(function (e) { toast("Could not get that copy: " + ((e && e.message) || "unknown error")); });
   }
+  /* ---------- Archive: people moved out of the contact list, kept whole ----------
+     os_docs row "contacts-archive" = { people: [{ at, why: ["never", "nowa"], c: the full contact record }] }. They are in no list, count,
+     email or wishes. Restore puts the record back first and only then takes it off the archive, so a failure can't lose anyone. */
+  var WHY = { never: "Skipped permanently", nowa: "Not on WhatsApp" };
+  function loadArchive() {
+    return Store.getOsDoc("contacts-archive").then(function (d) { S.arc = { rows: (d && d.people) || [], q: (S.arc && S.arc.q) || "", why: (S.arc && S.arc.why) || "" }; }, function () { S.arc = { rows: [], err: true, q: "", why: "" }; })
+      .then(function () { var el = $("#arcCard"); if (el) el.innerHTML = archiveCard(); });
+  }
+  function archiveRows() {
+    var a = S.arc, q = a.q.trim().toLowerCase(), d = q.replace(/\D/g, "");
+    var hit = a.rows.filter(function (x) { return (!a.why || (x.why || []).indexOf(a.why) >= 0) && (!q || (nm(x.c) + " " + (x.c.email || "")).toLowerCase().indexOf(q) >= 0 || (d.length > 2 && String(x.c.phone || "").replace(/\D/g, "").indexOf(d) >= 0)); })
+      .sort(function (x, y) { return nm(x.c).localeCompare(nm(y.c)); });
+    if (!hit.length) return '<p class="note" style="margin:0">No one found.</p>';
+    return hit.slice(0, 50).map(function (x) {
+      return '<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><span style="min-width:0;overflow-wrap:anywhere">' + esc(nm(x.c)) + '<br><span class="muted">' + esc([fphone(x.c.phone), (x.why || []).map(function (w) { return WHY[w] || w; }).join(", ")].filter(Boolean).join(" \u00b7 ")) + '</span></span><button class="btn small" type="button" data-act="unarchive" data-id="' + esc(x.c.id) + '" aria-label="Restore ' + esc(nm(x.c)) + '">Restore</button></div>';
+    }).join("") + (hit.length > 50 ? '<p class="note" style="margin:0">Showing 50 of ' + hit.length + ". Search to find someone.</p>" : "");
+  }
+  function archiveCard() {
+    var a = S.arc; if (!a) { loadArchive(); return '<p class="note" style="margin:0">Checking the archive...</p>'; }
+    if (a.err) return '<p class="note" style="margin:0">Can\'t open the archive right now.</p><button class="btn small" type="button" data-act="arcload">Try again</button>';
+    if (!a.rows.length) return '<p class="note" style="margin:0">No one is archived.</p>';
+    return '<p style="margin:0"><b class="num">' + a.rows.length + '</b> people, out of your contacts but not deleted.</p>' + (a.open ?
+      '<div class="two"><input class="field" id="arcQ" type="search" placeholder="Name or number" aria-label="Search the archive" value="' + esc(a.q) + '"><select class="field" id="arcWhy" aria-label="Reason"><option value="">All reasons</option>' + Object.keys(WHY).map(function (w) { return '<option value="' + w + '"' + (a.why === w ? " selected" : "") + ">" + WHY[w] + "</option>"; }).join("") + '</select></div><div class="stack" id="arcRows">' + archiveRows() + "</div>"
+      : '<button class="btn" type="button" data-act="arcopen">Show archived people</button>');
+  }
+  function unarchive(id) {
+    if (S.arcBusy) return; S.arcBusy = true;
+    Store.getOsDoc("contacts-archive").then(function (d) {
+      var x = ((d && d.people) || []).filter(function (p) { return p.c.id === id; })[0]; if (!x) throw new Error("They are not in the archive any more");
+      if (S.contacts.has(id)) return d;                        // already back: never write over a live contact
+      var rec = Object.assign({}, x.c, { log: [{ d: today(), t: "Restored from the archive" }].concat(x.c.log || []).slice(0, 60) });
+      return addContact(rec).then(function () { toast(nm(rec) + " is back in your contacts"); return d; });
+    }).then(function (d) {
+      d.people = d.people.filter(function (p) { return p.c.id !== id; });
+      return Store.putOsDoc("contacts-archive", d).then(function () { S.arc.rows = d.people; });
+    }).catch(function (e) { toast("Not restored: " + ((e && e.message) || "unknown error")); }).then(function () { S.arcBusy = false; var el = $("#arcCard"); if (el) el.innerHTML = archiveCard(); });
+  }
+
   function copyReport() {
     var t = window.HEALTH.report(APP_VERSION);
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast("Copied. Paste it to Claude"); }, function () { saveFile("realtor-os-report.txt", t, "text/plain"); });
@@ -1499,6 +1541,7 @@
     h += '<div class="card stack" style="margin-top:12px"><h2>Follow-up rhythm</h2><table class="rh"><tr><th>Temperature</th><th>Next follow-up</th></tr>' + TEMPS.map(function (t) { return "<tr><td>" + pill(t) + "</td><td>" + RHYTHM_LABEL[t] + "</td></tr>"; }).join("") + '<tr><td>Closed</td><td>after 2 weeks</td></tr><tr><td>Past client</td><td>every 3 months</td></tr></table><p class="note" style="margin:0">Logging a touch sets the next date from this rhythm. No answer retries in 3 days.</p></div>';
     h += '<div class="card stack" style="margin-top:12px"><h2>Closed deals</h2>' + (deals.length ? deals.map(function (d) { return '<div class="row" style="justify-content:space-between"><span>' + esc(d.name) + ' <span class="muted">' + (d.type === "listing" ? "listing" : "buyer") + ", " + esc(fdate(d.date)) + (d.gross ? ", " + esc(cash(d.gross)) + " gross" : "") + '</span></span><button class="btn small danger" type="button" data-act="deldeal" data-id="' + esc(d.id) + '">Remove</button></div>'; }).join("") : '<p class="note" style="margin:0">No deals yet. Open a contact and tap Mark closed.</p>') + "</div>";
     h += '<div class="card stack" style="margin-top:12px"><h2>Backup</h2><div id="autoBk">' + autoBackup() + '</div><button class="btn" type="button" data-act="backup">Download backup now</button><p class="note" style="margin:0">The file has your private notes, so keep it somewhere safe.</p><div class="sec-lbl">Restore a backup</div>' + restoreCard() + "</div>";
+    h += '<div class="card stack" style="margin-top:12px"><h2>Archived contacts</h2><div class="stack" id="arcCard">' + archiveCard() + "</div></div>";
     var unseen = unseenCount();
     h += '<div class="card stack" style="margin-top:12px"><h2>Account</h2><div class="row" style="justify-content:space-between"><span class="muted">Signed in as</span><span style="overflow-wrap:anywhere">' + esc((S.user && S.user.email) || "") + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Connection</span><span>' + (S.offline ? "Offline, showing saved copy" : (S.live ? "Live sync on" : "Connected, sync starting")) + '</span></div><div class="row" style="justify-content:space-between"><span class="muted">Version</span><span class="num">' + APP_VERSION + '</span></div><button class="btn" type="button" data-act="bell">What\'s new' + (unseen ? " (" + (unseen > 9 ? "9+" : unseen) + ")" : "") + '</button><button class="btn" type="button" data-act="refresh">Refresh from server</button><button class="btn" type="button" data-act="report">Copy problem report</button><button class="btn danger" type="button" data-act="signout">Sign out</button></div>';
     $("#view").innerHTML = h;
@@ -1712,6 +1755,9 @@
     var a = el.dataset.act, id2 = el.dataset.id;
     if (a === "backup") exportBackup();
     else if (a === "bkget") downloadNight();
+    else if (a === "arcopen") { S.arc.open = true; $("#arcCard").innerHTML = archiveCard(); }
+    else if (a === "arcload") { S.arc = null; $("#arcCard").innerHTML = archiveCard(); }
+    else if (a === "unarchive") unarchive(id2);
     else if (a === "report") copyReport();
     else if (a === "match") openMatch();
     else if (a === "addfam") {
@@ -1783,6 +1829,7 @@
   document.addEventListener("change", function (e) {
     var t = e.target;
     if (t.id === "mType" || t.id === "mBeds") { renderMatchResults(); return; }
+    if (t.id === "arcWhy") { S.arc.why = t.value; $("#arcRows").innerHTML = archiveRows(); return; }
     if (t.id === "restoreFile") { var rf = t.files && t.files[0]; t.value = ""; readRestore(rf); return; }
     if (t.closest && t.closest(".sheet")) { sheetChange(e); return; }
     if (t.dataset && t.dataset.sel) { if (t.checked) S.selected.add(t.dataset.sel); else S.selected.delete(t.dataset.sel); $("#bulkHost").dataset.n = ""; renderBulk(); return; }
@@ -1800,6 +1847,7 @@
     var t = e.target;
     if (t.id === "fq") { S.f.q = t.value; S.f.limit = 60; clearTimeout(qTimer); qTimer = setTimeout(renderLists, 150); }
     else if (t.id === "ftag") { S.f.tag = t.value; S.f.limit = 60; clearTimeout(qTimer); qTimer = setTimeout(renderLists, 150); }
+    else if (t.id === "arcQ") { S.arc.q = t.value; $("#arcRows").innerHTML = archiveRows(); }
     else if (t.id === "shMsg") updateWa();
     else if (t.id === "pkQ") { clearTimeout(qTimer); qTimer = setTimeout(renderPickResults, 120); }
     else if (t.id === "mPrice" || t.id === "mArea") { clearTimeout(qTimer); qTimer = setTimeout(renderMatchResults, 150); }

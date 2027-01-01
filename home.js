@@ -410,12 +410,13 @@
     }, function () { S.status = "err"; spin(false); renderAll(); });
   }
 
-  /* The wishes button: how many messages are chosen and waiting. If this can't load, the button still works. */
+  /* The Broadcast button: how many messages are chosen and waiting. If this can't load, the button still works. */
   function wishCount() {
     Promise.all([Store.getOsDoc("wishes"), Store.getOsDoc("wishes-sent")]).then(function (r) {
-      var p = (r[0] && r[0].picks) || {}, s = (r[1] && r[1].results) || {}, test = r[0] && r[0].test, sent = 0, wait = 0;
+      if (!r[0] || !r[0].cast) return;
+      var p = r[0].picks || {}, s = (r[1] && r[1].results) || {}, test = r[0] && r[0].test, sent = 0, wait = 0;
       Object.keys(p).forEach(function (id) { if (p[id].lang === "skip") return; if (s[id] && s[id].pick === p[id].at) { if (s[id].s === "sent") sent++; } else if (!test || test === id) wait++; });
-      var el = document.getElementById("hmWishSub"); if (el && (wait || sent)) el.textContent = [wait ? n(wait) + " ready to send" : "", sent ? n(sent) + " sent" : ""].filter(Boolean).join(" · ");
+      var el = document.getElementById("hmWishSub"); if (el && (wait || sent)) el.textContent = [r[0].cast.title, wait ? n(wait) + " ready to send" : "", sent ? n(sent) + " sent" : ""].filter(Boolean).join(" · ");
     }).catch(function () {});
   }
 
@@ -428,9 +429,9 @@
       h("button", { class: "hm-btn pri", type: "button", "data-fl-new": "" }, [ico("plus"), "Add task"]),
       h("button", { class: "hm-btn", type: "button", "data-newlead": "1" }, [ico("plus"), "Add lead"])]);
     make("alert", "div", { class: "hm-alert" });
-    els.wish = ((window.CD_CONFIG || {}).features || {}).wishesButton !== true ? null : h("a", { class: "hm-wish", href: "wishes.html" }, [
+    els.wish = ((window.CD_CONFIG || {}).features || {}).broadcastButton !== true ? null : h("a", { class: "hm-wish", href: "wishes.html" }, [
       h("span", { class: "hm-wi", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8.2 8.2 0 1 1 8.2 18.8z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>' }),
-      h("span", { class: "hm-wt" }, [h("b", { text: "New Year wishes" }), h("span", { id: "hmWishSub", text: "English, Punjabi or Hindi, on WhatsApp" })]),
+      h("span", { class: "hm-wt" }, [h("b", { text: "Broadcast" }), h("span", { id: "hmWishSub", text: "WhatsApp message in each person\u2019s language" })]),
       h("span", { class: "hm-wgo", text: "Open" })]);
     make("queue", "section", { class: "hm-queue", id: "hmReach", "aria-label": "Reach out" });
     make("workHead", "div", { class: "hm-workhead" });

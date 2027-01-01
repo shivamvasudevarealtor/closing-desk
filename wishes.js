@@ -125,7 +125,7 @@
     els.seg = h("div", { class: "ws-glass ws-seg", role: "group", "aria-label": "Wishes" });
     els.lists = h("div"); els.test = h("div"); els.view = h("div");
     [h("div", { class: "ws-bar" }, [h("a", { href: "home.html", text: "‹ Home" }), els.mac]),
-      h("header", { class: "ws-head" }, [h("h1", {}, ["New Year ", h("b", { text: "wishes" })]), els.bar, els.count]), els.lists, els.test, els.seg, els.view].forEach(function (x) { app.appendChild(x); });
+      h("header", { class: "ws-head" }, [els.h1 = h("h1"), els.bar, els.count]), els.lists, els.test, els.seg, els.view].forEach(function (x) { app.appendChild(x); });
   }
   function meter() {
     if (!els.mac) return;
@@ -136,8 +136,10 @@
     els.bar.textContent = "";
     [["", g.sent.length], ["w", w], ["s", g.skip.length + no]].forEach(function (x) { if (x[1]) els.bar.appendChild(h("i", { class: x[0], style: "width:" + x[1] * 100 / total + "%" })); });
     els.count.textContent = "";
-    [[g[""].length, "to choose"], [w, "on the list"], [g.sent.length, "sent"], [g.skip.length, "skipped"]].concat(no ? [[no, "not sent"]] : []).forEach(function (x) { els.count.appendChild(h("span", {}, [h("b", { text: n(x[0]) }), " " + x[1]])); });
+    [[g[""].length, S.doc.cast ? "not chosen" : "to choose"], [w, "on the list"], [g.sent.length, "sent"], [g.skip.length, "skipped"]].concat(no ? [[no, "not sent"]] : []).forEach(function (x) { els.count.appendChild(h("span", {}, [h("b", { text: n(x[0]) }), " " + x[1]])); });
     if (saveErr) els.count.appendChild(h("span", { class: "ws-note", text: "Not saved yet. Trying again." }));
+    els.h1.textContent = ""; els.h1.appendChild(h("b", { text: S.doc.cast ? S.doc.cast.title : starting() || S.status !== "ok" ? "Broadcast" : "New Year wishes" }));
+    var fresh = starting(); [els.bar, els.count, els.lists, els.seg].forEach(function (x) { x.hidden = fresh; x.style.display = fresh ? "none" : ""; });
     els.lists.textContent = ""; var ls = lists(); if (ls) els.lists.appendChild(ls);
     els.seg.textContent = "";
     [["choose", "Choose"], ["send", "Send", w], ["words", "Messages"]].forEach(function (x) {
@@ -152,7 +154,59 @@
     var y = els.view; card = null; y.textContent = "";
     if (S.status === "load") { y.appendChild(h("section", { class: "ws-glass ws-card" }, [h("p", { class: "ws-fine", text: "Loading your contacts…" })])); return; }
     if (S.status === "off") { y.appendChild(h("section", { class: "ws-glass ws-card" }, [h("p", { class: "ws-fine", text: "Could not load your contacts. Check your connection." }), h("button", { class: "ws-btn", type: "button", text: "Try again", onclick: load })])); return; }
+    if (starting()) { y.appendChild(startView()); return; }
     y.appendChild(S.view === "send" ? sendView() : S.view === "words" ? wordsView() : chooseView());
+  }
+
+  /* ---------- a new broadcast: one message, sent to each person in their saved language ---------- */
+  function busy() { return running() || waitingForMac(); }
+  function starting() { return S.status === "ok" && !S.doc.cast && !S.doc.test && !S.old && !busy(); }
+  var STOP = "Reply STOP and I won't message you about this again.";
+  function words(t) { return t.value.replace(W.SIGN.trim(), "").trim() ? t.value.trim() : ""; }
+  /* Checks the three texts. Gives { bad: why } or { m: messages }. English is needed, the others are optional. */
+  function checked(t, promo) {
+    var m = {}; W.LANGS.forEach(function (l) { m[l] = words(t[l]); });
+    if (!m.en) return { bad: "Write the English message first. Anyone whose language you leave empty gets the English one." };
+    if (promo) W.LANGS.forEach(function (l) { if (m[l] && !/\bstop\b/i.test(m[l])) m[l] += "\n\n" + STOP; });
+    var long = W.LANGS.filter(function (l) { return m[l].length > 1500; })[0];
+    return long ? { bad: W.LABEL[long] + " is too long. Keep it under 1,500 characters." } : { m: m };
+  }
+  function boxes(from) {
+    var t = {}; return { t: t, el: h("div", { class: "ws-msgs cast" }, W.LANGS.map(function (l) { t[l] = h("textarea", { class: "ws-in", value: from[l] || W.SIGN }); return h("label", { class: "ws-f" }, [W.LABEL[l] + (l === "en" ? "" : " (optional)"), t[l]]); })) };
+  }
+  function startView() {
+    var f = S.form = S.form || { title: "", promo: true, m: {} }, b = boxes(f.m), note = h("p", { class: "ws-note", role: "alert" });
+    var title = h("input", { class: "ws-in", maxlength: "60", autocomplete: "off", placeholder: "For example: Airdrie quick possessions", value: f.title, oninput: function () { f.title = title.value; } });
+    W.LANGS.forEach(function (l) { b.t[l].addEventListener("input", function () { f.m[l] = b.t[l].value; }); });
+    var promo = h("input", { type: "checkbox", onchange: function () { f.promo = promo.checked; } }); promo.checked = f.promo;
+    var langs = { en: 0, pa: 0, hi: 0 }; S.all.forEach(function (c) { var s = S.doc.style[c.id]; if (s && langs[s.lang] !== undefined && !W.blocked(S.doc, c) && !W.offWa(S.doc, c)) langs[s.lang]++; });
+    var left = Object.keys(S.doc.picks).length, past = (S.doc.past || []).slice(-5).reverse();
+    return h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" }, [h("section", { class: "ws-glass ws-card" }, [h("h3", { text: "New broadcast" }),
+      h("p", { class: "ws-fine", text: "Write it once. Each person gets it in their saved language, with their name in front: " + W.LANGS.map(function (l) { return n(langs[l]) + " " + W.LABEL[l]; }).join(", ") + ". Nothing is sent until you choose people and press Send." }),
+      h("label", { class: "ws-f" }, ["Name of this broadcast (only you see it)", title]), b.el,
+      h("label", { class: "ws-check" }, [promo, h("span", { text: "This promotes a listing, deal or service. Adds \u201c" + STOP + "\u201d" })]), note,
+      h("button", { class: "ws-btn go", type: "button", text: "Next: choose people", onclick: function () {
+        var r = checked(b.t, f.promo), name = W.tidy(f.title, 60);
+        if (!name) { note.textContent = "Give this broadcast a name."; return; } if (r.bad) { note.textContent = r.bad; return; } if (busy()) { note.textContent = "The Mac is still sending. Wait until it is done."; return; }
+        var cast = { title: name, at: Date.now(), promo: f.promo, messages: r.m }, sent = clone(S.sent);
+        remember(); change(function (d) { W.begin(d, sent, clone(cast)); }, true);
+        S.form = null; S.hist = []; S.forced = null; S.limit = null; S.confirm = false; S.view = "choose"; draw(); window.scrollTo(0, 0);
+      } })]),
+      left || past.length ? h("section", { class: "ws-glass ws-card" }, [h("h3", { text: "Earlier" }), left ? h("div", { class: "ws-h" }, [h("span", { text: "New Year 2027" }), h("button", { class: "ws-btn sm", type: "button", text: "Open", onclick: function () { S.old = true; draw(); } })]) : null,
+        h("ul", { class: "ws-list" }, past.map(function (p) { return h("li", {}, [h("div", {}, [h("b", { text: p.title }), h("p", { text: n(p.sent) + " sent, finished " + new Date(p.end).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" }) })])]); }))]) : null]);
+  }
+  /* Add everyone whose language is known in one go. Each can still be changed or taken off. */
+  function bulkCard() {
+    var pick = function (label, all, rows) { return h("select", { class: "ws-in", "aria-label": label }, [h("option", { value: "", text: all })].concat(rows.map(function (r) { return h("option", { value: r[0], text: r[1] }); }))); };
+    var lang = pick("Language", "All languages", W.LANGS.map(function (l) { return [l, W.LABEL[l]]; })), provs = {};
+    S.people.forEach(function (c) { if (c.province) provs[c.province] = 1; });
+    var prov = pick("Province", "All provinces", Object.keys(provs).sort().map(function (p) { return [p, p]; })), b = h("button", { class: "ws-btn go", type: "button" });
+    var ids = function () { return W.known(S.doc, S.sent, S.people, lang.value, prov.value); };
+    var tell = function () { var k = ids().length; b.disabled = !k; b.textContent = k ? "Add " + plural(k, "person", "people") : "No one to add"; };
+    lang.onchange = prov.onchange = tell; tell();
+    b.onclick = function () { var a = ids(), at = Date.now(); change(function (d) { W.addAll(d, a, at); }, true); S.forced = null; S.limit = null; useList(S.list); S.view = "send"; draw(); };
+    return h("section", { class: "ws-glass ws-card" }, [h("h3", { text: "Add people by saved language" }), h("div", { class: "ws-two ws-pair" }, Object.keys(provs).length > 1 ? [lang, prov] : [lang]), b,
+      h("p", { class: "ws-fine", text: "Leaves out everyone skipped permanently or not on WhatsApp. You can check the list before sending." })]);
   }
 
   /* ---------- choose ---------- */
@@ -181,6 +235,7 @@
   function againLine(c, sub) { return h("li", {}, [h("div", {}, [h("b", { text: name(c) }), h("p", { text: sub })]), h("button", { type: "button", text: "Try again", "aria-label": "Try again: " + name(c), onclick: function () { again([c.id]); } })]); }
   function chooseView() {
     var c = current(), box = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" }), done = lastDone();
+    if (S.doc.cast && !S.forced) box.appendChild(bulkCard());
     if (done) box.appendChild(done);
     if (!c) box.appendChild(h("section", { class: "ws-glass ws-card" }, [h("h2", { class: "ws-big", style: "font-size:34px", text: S.people.length ? "Everyone is chosen" : "No one on this list" }), S.people.length ? h("button", { class: "ws-btn go", type: "button", text: "Review and send", onclick: function () { S.view = "send"; draw(); } }) : null]));
     else box.appendChild(W.blocked(S.doc, c) ? blockedCard(c) : personCard(c));
@@ -225,7 +280,7 @@
   function personCard(c) {
     var p = S.doc.picks[c.id], old = p && p.lang !== "skip" ? p : null, s = st(c.id), last = p ? null : S.doc.style[c.id];
     /* No choice yet: suggest what was used last time. Bro, Bhai and Bhaji carry over, one-off words are only shown. */
-    var keep = last && /^(bro|bhai|bhaji)$/i.test(last.extra) ? last.extra : "";
+    var keep = last && !S.doc.cast && /^(bro|bhai|bhaji)$/i.test(last.extra) ? last.extra : "";
     var f = card = { c: c };
     f.name = h("input", { class: "ws-in", maxlength: "60", autocomplete: "off", value: old ? old.name || "" : last ? last.name : W.greet(c), oninput: preview });
     f.extra = h("input", { class: "ws-in", maxlength: "120", autocomplete: "off", placeholder: "Add in English", "aria-label": "Words to add, in English", value: old ? old.extra || "" : keep, oninput: fill });
@@ -241,7 +296,7 @@
     var el = h("section", { class: "ws-glass ws-card" }, [
       who(c),
       last ? h("p", { class: "ws-last" }, [h("b", { text: "Last time" }), W.LABEL[last.lang] + (last.name ? ", to \u201c" + last.name + "\u201d" : ", no name") + (last.extra ? ", with \u201c" + last.extra + "\u201d" : "") + " (" + last["for"] + ")"]) : null,
-      h("div", { class: "ws-form" }, [h("label", { class: "ws-f" }, ["Name in the message", f.name]), h("div", { class: "ws-f" }, ["Add after New Year", h("div", { class: "ws-chips" }, f.chips.concat([f.extra]))]), f.tr, f.trNote]),
+      h("div", { class: "ws-form" }, [h("label", { class: "ws-f" }, ["Name in the message", f.name]), h("div", { class: "ws-f", style: S.doc.cast ? "display:none" : "" }, ["Add after New Year", h("div", { class: "ws-chips" }, f.chips.concat([f.extra]))]), f.tr, f.trNote]),
       langs, f.err,
       h("div", { class: "ws-acts" + (S.doc.test ? "" : " three") }, [h("button", { class: "ws-btn", type: "button", text: "Skip", onclick: function () { choose("skip"); } }),
         S.doc.test ? null : h("button", { class: "ws-btn never", type: "button", text: "Skip permanently", onclick: never }),
@@ -361,6 +416,7 @@
   /* ---------- send ---------- */
   function sendView() {
     var g = group(), ready = g.wait.length, count = Math.min(Math.max(+(S.limit == null ? ready : S.limit) || 1, 1), W.MAX_RUN, ready), ms = macState(), run = S.mac && S.mac.run, kids = [];
+    if (run && S.doc.cast && !running() && (run.end || 0) < S.doc.cast.at) run = null;      // the last run was for an earlier message
     if (running()) {
       kids = [h("p", { class: "ws-big tn" }, [n(run.sent), h("small", { text: "of " + n(run.goal) + " sent" })]), h("div", { class: "ws-meter" }, [h("i", { style: "width:" + run.sent * 100 / Math.max(run.goal, 1) + "%" })]),
         h("div", { class: "ws-nowrow" }, [h("p", { role: "status", text: S.ask && S.ask.stop ? "Stopping." : run.now ? "Sending to " + run.now + "…" : run.note || "" }), run.now && run.since ? ticker(run.since) : null]),
@@ -376,12 +432,14 @@
       if (ms !== "off" && !linked()) kids.push(linkForm());
       else if (ready && S.confirm) {
         kids.push(h("p", { class: "ws-fine", text: "Send " + plural(count, "real WhatsApp message", "real WhatsApp messages") + " from your number now? The first is to " + name(g.wait[0]) + "." }));
+        if (S.doc.cast && S.doc.cast.promo) kids.push(h("p", { class: "ws-fine", text: "This is a promotion. Canadian law (CASL) needs each person to have agreed to get these from you, or a recent business relationship. Take off anyone who does not fit." }));
         kids.push(h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: S.busy ? "Starting…" : "Yes, send now", disabled: S.busy || ms !== "ready", onclick: function () { start(count); } }), h("button", { class: "ws-btn", type: "button", text: "Not yet", onclick: function () { S.confirm = false; view(); } })]));
       } else if (ready) {
         var btn = h("button", { class: "ws-btn go", type: "button", text: "Send " + plural(count, "message", "messages"), disabled: ms !== "ready", onclick: function () { S.confirm = true; S.err = ""; view(); } });
         var time = h("p", { class: "ws-fine" }), num = h("input", { class: "ws-in ws-num tn", type: "number", inputmode: "numeric", min: "1", max: String(W.MAX_RUN), value: String(S.limit == null ? ready : S.limit), "aria-label": "How many to send this time", oninput: function () { S.limit = num.value; tell(); } });
         var tell = function () { var k = Math.min(Math.max(+(S.limit == null ? ready : S.limit) || 1, 1), W.MAX_RUN, ready), m = W.minutes(k); btn.textContent = "Send " + plural(k, "message", "messages"); time.textContent = "Takes " + (m < 1 ? "under a minute" : m < 90 ? "about " + m + " minutes" : "about " + (m / 60).toFixed(1) + " hours") + ". They go out one after another."; };
         tell(); kids.push(h("div", { class: "ws-row" }, [num, btn]), time);
+        if (S.doc.cast) kids.push(h("button", { class: "ws-btn sm", type: "button", text: "Take everyone off this list", onclick: function () { var ids = g.wait.map(function (c) { return c.id; }); change(function (d) { ids.forEach(function (id) { delete d.picks[id]; }); }, true); S.limit = null; useList(S.list); draw(); } }));
       } else kids.push(h("button", { class: "ws-btn", type: "button", text: "Choose people", onclick: function () { S.view = "choose"; draw(); } }));
       if (g.hold.length) kids.push(h("p", { class: "ws-fine", text: plural(g.hold.length, "message is", "messages are") + " held until the added words are translated." }), h("button", { class: "ws-btn sm", type: "button", text: "Translate now", onclick: function (e) { e.target.disabled = true; e.target.textContent = "Translating…"; var x = S.doc.picks[g.hold[0].id].extra; trFail = ""; Promise.resolve(translate(x)).then(function () { S.err = trFail ? "No translation yet for \"" + x + "\". Open the person and type it, or try again later." : ""; draw(); }); } }));
     }
@@ -431,7 +489,20 @@
   }
 
   /* ---------- messages ---------- */
+  function castWords() {
+    var b = boxes(S.doc.cast.messages), note = h("p", { class: "ws-fine", role: "status", text: "The name goes in front. Changes count for messages not sent yet." }), sure = false;
+    var end = h("button", { class: "ws-btn", type: "button", text: "Finish this broadcast", onclick: function () {
+      if (busy()) { note.textContent = "The Mac is still sending. Wait until it is done."; return; }
+      if (!sure) { sure = true; var w = S.all.filter(function (c) { return /^(wait|hold)$/.test(st(c.id)); }).length; end.textContent = "Yes, finish it"; note.textContent = (w ? plural(w, "message is", "messages are") + " still waiting and will not be sent. " : "") + "Languages and both do-not-send lists are kept."; return; }
+      var at = Date.now(), sent = clone(S.sent); remember(); change(function (d) { W.close(d, sent, at); }, true); S.hist = []; S.view = "choose"; draw(); window.scrollTo(0, 0);
+    } });
+    return h("section", { class: "ws-glass ws-card" }, [b.el, h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: "Save messages", onclick: function () {
+      var r = checked(b.t, S.doc.cast.promo); if (r.bad) { note.textContent = r.bad; return; }
+      change(function (d) { if (d.cast) d.cast.messages = r.m; }, true); flush().then(function (ok) { note.textContent = ok ? "Saved." : "Not saved yet. Trying again."; });
+    } }), end]), note]);
+  }
   function wordsView() {
+    if (S.doc.cast) return castWords();
     var t = {}, note = h("p", { class: "ws-fine", role: "status", text: "The name goes in front, and added words go before the first exclamation mark." });
     return h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-msgs" }, W.LANGS.map(function (l) { t[l] = h("textarea", { class: "ws-in", value: W.message(S.doc, l) }); return h("label", { class: "ws-f" }, [W.LABEL[l], t[l]]); })),
       h("div", { class: "ws-row" }, [h("button", { class: "ws-btn", type: "button", text: "Save messages", onclick: function () {

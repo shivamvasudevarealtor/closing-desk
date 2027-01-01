@@ -56,6 +56,8 @@ textarea.ws-in { padding: 14px 16px; min-height: 230px; line-height: 1.5; resize
 .ws-chip { min-height: 48px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--line2); background: var(--inset); font-weight: 600; font-size: 15px; }
 .ws-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .ws-two { display: grid; gap: 14px; }
+.ws-two.ws-pair { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.ws-check { display: flex; gap: 12px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: var(--muted); } .ws-check input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }
 
 /* language tiles */
 .ws-langs { display: grid; gap: 12px; }
@@ -151,3 +153,4 @@ textarea.ws-in { padding: 14px 16px; min-height: 230px; line-height: 1.5; resize
 
 .ws-last { padding: 10px 16px; border-radius: 18px; background: var(--accent-soft); font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; }
 .ws-last b { color: var(--accent); margin-right: 8px; }
+.ws-msgs.cast textarea.ws-in { min-height: 210px; }

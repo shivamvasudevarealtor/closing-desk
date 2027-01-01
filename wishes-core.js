@@ -1,7 +1,7 @@
 /* WhatsApp wishes: the rules. Who can get a message, what each message says, and where each person stands.
    Pure functions: no page access, nothing is saved here. Used by wishes.js.
    Rows in os_docs (each has one writer, so the phone and the Mac never overwrite each other):
-     wishes       this app      messages, words, picks, style, never, nowa, test
+     wishes       this app      messages, words, picks, style, never, nowa, test, cast (the broadcast in progress), past
      wishes-abroad  imported    people outside Canada, who are not in Clients: { people: [{ id, first, phone, guess }] }
      wishes-ask   this app      the list to send now, or a stop
      wishes-mac   the Mac       when it was last seen, and the run in progress
@@ -67,7 +67,8 @@ window.WISH = (function () {
     if (extra) { var j = a.indexOf("!"); a = j < 0 ? a.trimEnd() + " " + extra : a.slice(0, j).trimEnd() + " " + extra + a.slice(j); }
     return (name ? name + ", " : "") + a + b;
   }
-  function message(doc, lang) { return (((doc && doc.messages) || {})[lang] || MESSAGES[lang]).replace("IG: @realtor.shivamvasudeva", IG); }
+  /* A broadcast has its own words in doc.cast.messages. Only English is a must: a language left empty gets the English words, and never an old greeting. */
+  function message(doc, lang) { if (doc && doc.cast) return doc.cast.messages[lang] || doc.cast.messages.en; return (((doc && doc.messages) || {})[lang] || MESSAGES[lang]).replace("IG: @realtor.shivamvasudeva", IG); }
   /* Skipped permanently: people who never get a WhatsApp message from this app, for this occasion or any later send.
      Lives in the row wishes as never[contact id] = { at, num } and is never cleared with the picks.
      The number counts too, so a second card for the same person stays out. Any new kind of send must check this. */
@@ -131,9 +132,26 @@ window.WISH = (function () {
   function log(doc, id, p) {
     doc.style = doc.style || {};
     var s = doc.style[id] || { past: [] }; if (s.at === p.at) return;
-    var now = { lang: p.lang, name: p.name || "", extra: p.extra || "", "for": OCCASION, at: p.at };
+    var now = { lang: p.lang, name: p.name || "", extra: p.extra || "", "for": doc.cast ? doc.cast.title : OCCASION, at: p.at };
     doc.style[id] = Object.assign({}, now, { past: (s.past || []).concat([now]).slice(-10) });
   }
+  /* Put away what was sent before and clear the list for the next message. Every chosen language is kept in style first, also when the
+     message did not arrive. never and nowa are never cleared. */
+  function close(doc, sent, now) {
+    var ids = Object.keys(doc.picks || {}), e = { title: doc.cast ? doc.cast.title : OCCASION, at: doc.cast ? doc.cast.at : 0, end: now, sent: 0, messages: {} };
+    LANGS.forEach(function (l) { e.messages[l] = message(doc, l); });
+    ids.forEach(function (id) { var p = doc.picks[id]; if (p.lang === "skip" || p.test) return; var ok = status(doc, sent, id) === "sent"; if (ok) e.sent++; if (ok || !(doc.style || {})[id]) log(doc, id, p); });
+    if (ids.length || doc.cast) doc.past = (doc.past || []).concat([e]).slice(-20);
+    doc.picks = {}; doc.cast = null;
+  }
+  function begin(doc, sent, cast) { close(doc, sent, cast.at); doc.cast = cast; }
+  /* Who can be added in one go: people whose language is known, not chosen yet, and not on either "do not send" list. */
+  function known(doc, sent, people, lang, prov) {
+    return (people || []).filter(function (c) { var s = (doc.style || {})[c.id]; return s && LABEL[s.lang] && (!lang || s.lang === lang) && (!prov || c.province === prov) && !status(doc, sent, c.id, c) && !offWa(doc, c); }).map(function (c) { return c.id; });
+  }
+  function addAll(doc, ids, at) {
+    ids.forEach(function (id, i) { var s = (doc.style || {})[id]; if (!s || (doc.picks || {})[id]) return; doc.picks[id] = { lang: s.lang, at: at + i }; if (s.name) doc.picks[id].name = s.name; });
+  }
   function minutes(n) { return n * EACH < 60 ? 0 : Math.round(n * EACH / 60); }
-  return { LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, abroad: abroad, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log, blocked: blocked, block: block, allow: allow, offWa: offWa, found: found, retry: retry };
+  return { SIGN: SIGN, close: close, begin: begin, known: known, addAll: addAll, LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, abroad: abroad, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log, blocked: blocked, block: block, allow: allow, offWa: offWa, found: found, retry: retry };
 })();

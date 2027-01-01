@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.22.1";
+  var APP_VERSION = "2.23.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,11 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.23.0", date: "2027-01-01", title: "Broadcast on WhatsApp", items: [
+      "The New Year button on Home is now Broadcast: write any message once, and each person gets it in the language you used for them last time.",
+      "Add people by saved language or province in one tap, check the list, then send. Everyone skipped permanently or not on WhatsApp is left out.",
+      "For a listing, deal or service, a line to reply STOP is added. Finish a broadcast to start the next one. Languages are always kept."
+    ] },
     { v: "2.22.1", date: "2027-01-01", title: "New Year button off Home", items: [
       "The New Year wishes button is gone from Home. The WhatsApp sending behind it is kept for builder deals."
     ] },

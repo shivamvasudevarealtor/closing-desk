@@ -164,6 +164,7 @@ Change files in the repo, commit to `main`. Open the app twice (it updates in th
 ## 2027 MAP (v2.10)
 - `map.html` (with `map.js`, `map.css`, `map-data.js`) is the yearly plan, opened from the 2027 goals card on Home ("Open the 2027 MAP").
 - The plan, entered by Shivam on 2026-12-16: $220K gross = $170K residential + $50K commercial (first goal $200K). 24 residential deals at about $9,000: 6 listings and 18 buyers. 10 buyers are pre-con, and half of those (5, about $45K) pay in 2028. 24 x $9K = $216K written, minus $45K = $171K, rounded to $170K.
+- Since v2.25 the page opens as a brain map: the gross goal in the centre and six branches (`branches()` in `map.js`) that fold. The curves are drawn in SVG from the bubbles' real positions. Progress and Month by month sit below it.
 - Rhythm: 2 firm sales every month; a listing in Feb, Apr, Jun, Aug, Oct and Dec (1 listing + 1 buyer those months, 2 buyers the others).
 - Progress comes from the deals you already record (Mark closed > Sold a listing / Helped a buyer), by closing-date month. Pre-con vs resale and commercial deals are not tracked per deal yet.
 - Change the numbers in `map-data.js`. The page saves nothing except the **Use the MAP goals** button, which sets listings 6, buyers 18, year 2027 in your settings. New installs default to 6 and 18.

@@ -22,6 +22,7 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-015 | Catch up: remove the Dec 31 goal card and pace; Spread these out uses only the number a day he picks (default 17) | Realtor OS / Clients | P1 | v2.8.1 | Review |
 | PLN-016 | Home redesign: Today's five, log from Home, layouts for phone, tablet and laptop (Home only) | Realtor OS / Home | P0 | v2.9 | Review |
 | PLN-017 | 2027 MAP: yearly plan page ($220K gross, 24 deals, monthly rhythm) linked from Home's goals card | Realtor OS / Home | P0 | v2.10 | Review |
+| PLN-042 | 2027 MAP as a brain map: goal in the centre, six folding branches | Realtor OS / MAP | P0 | v2.25 | Live |
 | PLN-019 | WhatsApp wishes: choose a language per person on any device, press Send, the Mac sends | Realtor OS / Wishes | P0 | v2.12 | Live |
 | PLN-041 | Broadcasts count as reaches (not as daily calls); cold leads every 2 weeks | Realtor OS / Clients | P0 | v2.24 | Review |
 | PLN-040 | Broadcast: any WhatsApp message in each person's saved language, by language or province, with both do-not-send lists; STOP line and a CASL reminder for promotions | Realtor OS / Broadcast | P0 | v2.23 | Review |

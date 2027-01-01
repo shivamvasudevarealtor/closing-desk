@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.24.0";
+  var APP_VERSION = "2.25.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,11 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.25.0", date: "2027-01-01", title: "Your 2027 MAP is a brain map", items: [
+      "The 2027 MAP now opens as a brain map: $220K in the middle, with six branches around it.",
+      "Branches: Listings, Firm sales a month, Commercial, Buyers, Residential and the 2028 head start. Tap one to fold or open it.",
+      "Your progress and the month by month plan are still below the map. The progress bars line up properly again."
+    ] },
     { v: "2.24.0", date: "2027-01-01", title: "Reaches and a two-week rhythm", items: [
       "A WhatsApp broadcast now counts as a reach. It does not count as one of your own calls or messages for the day.",
       "Cold leads come back every 2 weeks instead of every month."

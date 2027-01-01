@@ -13,8 +13,8 @@
   var LEGACY = { buyer: { "Contacted": "Engaged", "Meeting set": "Engaged", "Active": "Searching" }, seller: { "Contacted": "Cold", "Meeting set": "Engaged", "Consult set": "Engaged", "Searching": "Engaged", "Active": "Listed" } };
   var ALL_STAGES = ["New", "Cold", "Engaged", "Searching", "CMA", "Listed", "Under contract", "Pending", "Closed", "Sold", "Past client", "Nurture", "Dead"];
   var TEMPS = ["hot", "warm", "cold", "stale"];
-  var RHYTHM = { hot: 2, warm: 7, cold: 30, stale: 90 };
-  var RHYTHM_LABEL = { hot: "every 2 days", warm: "every week", cold: "every month", stale: "every 3 months" };
+  var RHYTHM = { hot: 2, warm: 7, cold: 14, stale: 90 };
+  var RHYTHM_LABEL = { hot: "every 2 days", warm: "every week", cold: "every 2 weeks", stale: "every 3 months" };
   var KINDS = ["buyer", "seller", "investor"];
   var PROVS = ["Alberta", "British Columbia", "Saskatchewan", "Manitoba", "Ontario", "Quebec", "New Brunswick", "Nova Scotia / PEI", "Newfoundland and Labrador", "Yukon / NWT / Nunavut", "Unknown"];
   var PROV_TAG = { "Alberta": "ab", "British Columbia": "bc", "Saskatchewan": "sk", "Manitoba": "mb", "Ontario": "on", "Quebec": "qc", "New Brunswick": "nb", "Nova Scotia / PEI": "ns-pe", "Newfoundland and Labrador": "nl", "Yukon / NWT / Nunavut": "north", "Unknown": "unknown" };
@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.23.0";
+  var APP_VERSION = "2.24.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,10 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.24.0", date: "2027-01-01", title: "Reaches and a two-week rhythm", items: [
+      "A WhatsApp broadcast now counts as a reach. It does not count as one of your own calls or messages for the day.",
+      "Cold leads come back every 2 weeks instead of every month."
+    ] },
     { v: "2.23.0", date: "2027-01-01", title: "Broadcast on WhatsApp", items: [
       "The New Year button on Home is now Broadcast: write any message once, and each person gets it in the language you used for them last time.",
       "Add people by saved language or province in one tap, check the list, then send. Everyone skipped permanently or not on WhatsApp is left out.",

@@ -1,9 +1,9 @@
 /* The "reached" numbers, worked out in one place so Today (Clients) and the Tasks page always agree.
    "Reached" = the contact has at least one logged touch that means a real conversation or message went out.
-   No answer, Note and Added do not count. The same definition is written as SQL in supabase/os-snapshot.sql; keep the two in step. */
+   No answer, Note and Added do not count. "Mass WhatsApp: " (a broadcast) counts as reached, but not as one of today's own calls or messages. The same definition is written as SQL in supabase/os-snapshot.sql; keep the two in step. */
 (function () {
   "use strict";
-  var REACH_RE = /^(Talked|Sent a message|Call:|Text:|WhatsApp:|Email:|Meeting:|Mass email: |Birthday wishes|Family birthday|Home anniversary)/;
+  var REACH_RE = /^(Talked|Sent a message|Call:|Text:|WhatsApp:|Email:|Meeting:|Mass email: |Mass WhatsApp: |Birthday wishes|Family birthday|Home anniversary)/;
   var ATTEMPT_RE = /^(Talked|Sent a message|No answer|Call:|Text:|WhatsApp:|Meeting:)/;
   var MASS_RE = /^Mass email: /;
 

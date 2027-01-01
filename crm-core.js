@@ -4,7 +4,7 @@
 window.CRM = (function () {
   "use strict";
   var TEMPS = ["hot", "warm", "cold", "stale"];
-  var RHYTHM = { hot: 2, warm: 7, cold: 30, stale: 90 };
+  var RHYTHM = { hot: 2, warm: 7, cold: 14, stale: 90 };
   var OFFBOARD = ["Past client", "Dead"];
   var STAGES = {
     buyer: ["Cold", "Engaged", "Searching", "Under contract", "Closed"],

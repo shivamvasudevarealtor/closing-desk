@@ -23,7 +23,8 @@ Status moves to **Review** only after the checks below pass, and to **Done** onl
 | PLN-016 | Home redesign: Today's five, log from Home, layouts for phone, tablet and laptop (Home only) | Realtor OS / Home | P0 | v2.9 | Review |
 | PLN-017 | 2027 MAP: yearly plan page ($220K gross, 24 deals, monthly rhythm) linked from Home's goals card | Realtor OS / Home | P0 | v2.10 | Review |
 | PLN-019 | WhatsApp wishes: choose a language per person on any device, press Send, the Mac sends | Realtor OS / Wishes | P0 | v2.12 | Live |
-| PLN-036 | Wishes: a number not on WhatsApp goes on a list and the run continues; remembered for later sends | Realtor OS / Wishes, Mac sender | P0 | v2.20 | Review |
+| PLN-037 | Wishes: second list for people outside Canada, chosen and sent separately, kept out of Clients | Realtor OS / Wishes, Mac sender | P0 | v2.21 | Review |
+| PLN-036 | Wishes: a number not on WhatsApp goes on a list and the run continues; remembered for later sends | Realtor OS / Wishes, Mac sender | P0 | v2.20 | Live |
 | PLN-035 | Wishes: Skip permanently, kept for every later send including builder deals | Realtor OS / Wishes | P0 | v2.19 | Live |
 | PLN-034 | Phone: the page slides left or right when you change tabs | Realtor OS / All pages | P1 | v2.18 | Live |
 | PLN-033 | Home on phones: Coming up above the five pillars | Realtor OS / Home | P1 | v2.17.1 | Live |

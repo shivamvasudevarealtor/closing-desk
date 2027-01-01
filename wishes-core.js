@@ -100,9 +100,9 @@ window.WISH = (function () {
     return out;
   }
   /* Put someone back on the send list exactly as they were chosen: same language, name and words. */
-  function retry(doc, id) {
+  function retry(doc, id, plus) {
     if (doc.nowa) delete doc.nowa[id];
-    var p = (doc.picks || {})[id]; if (p && p.lang !== "skip") p.at = Math.max(Date.now(), p.at + 1);
+    var p = (doc.picks || {})[id]; if (p && p.lang !== "skip") { p.at = Math.max(Date.now(), p.at + 1); if (plus) p.plus = 1; else delete p.plus; }
   }
   /* Where a person stands: "" not chosen, skip, wait, hold (needs translating), sent, notsent, unsure, never,
      nowa (not chosen, and known not to be on WhatsApp). Pass the contact (c) to include never and nowa. */
@@ -116,7 +116,9 @@ window.WISH = (function () {
   }
   function item(doc, c) {
     var p = doc.picks[c.id];
-    return { id: c.id, num: digits(c.phone), lang: p.lang, pick: p.at, label: full(c) || c.phone, text: render(message(doc, p.lang), p.name || "", word(doc, p.extra, p.lang)) };
+    var it = { id: c.id, num: digits(c.phone), lang: p.lang, pick: p.at, label: full(c) || c.phone, text: render(message(doc, p.lang), p.name || "", word(doc, p.extra, p.lang)) };
+    if (p.plus && canadian(c.phone)) it.plus = 1;             // temporary: the Mac opens the chat as +1..., not 1...
+    return it;
   }
   /* How each contact was written to (language, name in front, added words), kept for the next occasion.
      Lives in the row wishes as style[contact id] and is never cleared with the picks. Tests are left out. */

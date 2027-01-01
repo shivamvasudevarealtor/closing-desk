@@ -173,8 +173,9 @@
   }
   /* WhatsApp said this number has no account: found in this send, or remembered from an earlier one. */
   function noWa(id) { var s = st(id), r = ((S.sent || {}).results || {})[id]; return s === "nowa" || (s === "notsent" && !!r && r.why === "nowa"); }
-  function again(ids) {
-    change(function (d) { ids.forEach(function (id) { W.retry(d, id); }); }, true);
+  var PLUS_RETRY = true;                                     // temporary: one more try for Canadian numbers, written as +1...
+  function again(ids, plus) {
+    change(function (d) { ids.forEach(function (id) { W.retry(d, id, plus); }); }, true);
     if (ids.length === 1 && !st(ids[0])) open(ids[0]); else draw();
   }
   function againLine(c, sub) { return h("li", {}, [h("div", {}, [h("b", { text: name(c) }), h("p", { text: sub })]), h("button", { type: "button", text: "Try again", "aria-label": "Try again: " + name(c), onclick: function () { again([c.id]); } })]); }
@@ -392,8 +393,11 @@
     if (g.unsure.length || miss.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Not sent" }), h("span", { class: "tn", text: n(g.unsure.length + miss.length) })]),
       h("ul", { class: "ws-list" }, g.unsure.map(function (c) { return line(c, "May have been sent. Check in WhatsApp.", "Open"); }).concat(miss.map(function (c) { return againLine(c, "The chat did not open. " + CRM.fphone(c.phone)); }))),
       miss.length > 1 ? h("button", { class: "ws-btn sm", type: "button", text: "Put all " + n(miss.length) + " back on the list", onclick: function () { again(miss.map(function (c) { return c.id; })); } }) : null]));
+    var tried = off.filter(function (c) { var p = S.doc.picks[c.id]; return p && p.plus; }), fresh = PLUS_RETRY && S.list === "ca" && !S.doc.test && !running() ? off.filter(function (c) { var p = S.doc.picks[c.id]; return p && p.lang !== "skip" && !p.plus && W.canadian(c.phone); }) : [];
     if (off.length) side.appendChild(h("details", { class: "ws-glass ws-card ws-never", open: S.offOpen !== false, ontoggle: function (e) { S.offOpen = e.target.open; } }, [h("summary", {}, ["Not on WhatsApp ", h("span", { class: "tn", text: n(off.length) })]),
       h("p", { class: "ws-fine", text: "Left out of later sends too." + (S.list === "abroad" ? "" : " They are still in Clients, so you can call, text or email them.") }),
+      tried.length ? h("p", { class: "ws-fine", text: n(tried.length) + " tried again with +1 and still not found." }) : null,
+      fresh.length ? h("button", { class: "ws-btn sm", type: "button", text: "Try " + (fresh.length === 1 ? "1 person" : "all " + n(fresh.length)) + " again with +1", onclick: function () { again(fresh.map(function (c) { return c.id; }), true); } }) : null,
       h("ul", { class: "ws-list" }, off.map(function (c) { return againLine(c, CRM.fphone(c.phone)); }))]));
     var up = g.wait.concat(g.hold);
     if (up.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Up next" }), h("span", { class: "tn", text: n(up.length) })]), h("ul", { class: "ws-list" }, up.slice(0, 100).map(function (c) {

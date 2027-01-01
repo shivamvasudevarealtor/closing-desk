@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.20.1";
+  var APP_VERSION = "2.21.0";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,11 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.21.0", date: "2026-12-31", title: "Wishes to people outside Canada", items: [
+      "New Year wishes has two lists: Canada and Other countries. Switch at the top of the page.",
+      "Each list is chosen and sent on its own, so sending one never sends the other.",
+      "People on the Other countries list stay out of Clients. The card says so when a country code was missing and had to be guessed."
+    ] },
     { v: "2.20.1", date: "2026-12-31", title: "Send wishes to everyone at once", items: [
       "One press of Send now covers everyone on the list, up to 1,000 people. Type a smaller number to send fewer.",
       "The Mac keeps its screen awake during a send, so a long one is not cut off by the lock screen."

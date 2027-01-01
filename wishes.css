@@ -36,6 +36,7 @@ html[data-theme="light"] .ws-head h1 b { color: var(--accent); }
 
 /* switch */
 .ws-seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px; border-radius: 99px; gap: 4px; }
+.ws-seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ws-seg button { min-height: 46px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); font-weight: 600; font-size: 14.5px; }
 .ws-seg button[aria-pressed="true"] { background: var(--gold); color: var(--on-gold); box-shadow: 0 6px 18px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.45); }
 .ws-seg em { font-style: normal; margin-left: 7px; opacity: .8; }

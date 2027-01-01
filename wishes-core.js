@@ -2,6 +2,7 @@
    Pure functions: no page access, nothing is saved here. Used by wishes.js.
    Rows in os_docs (each has one writer, so the phone and the Mac never overwrite each other):
      wishes       this app      messages, words, picks, style, never, nowa, test
+     wishes-abroad  imported    people outside Canada, who are not in Clients: { people: [{ id, first, phone, guess }] }
      wishes-ask   this app      the list to send now, or a stop
      wishes-mac   the Mac       when it was last seen, and the run in progress
      wishes-sent  the Mac       what happened to each pick
@@ -39,6 +40,16 @@ window.WISH = (function () {
       var d = digits(c.phone); if (c.stage === "Dead" || !canadian(c.phone) || seen[d]) return false; seen[d] = 1; return true;
     }).map(function (c) { return { c: c, r: (full(c) ? 0 : 2) + (c.rel === "Lead" ? 1 : 0), n: full(c).toLowerCase() }; })
       .sort(function (a, b) { return a.r - b.r || a.n.localeCompare(b.n); }).map(function (x) { return x.c; });
+  }
+  /* The second list: people outside Canada. A Canadian number, or a number that is also in Clients, is left out. */
+  function abroad(rows, contacts) {
+    var seen = {}, names = {};
+    (contacts || []).forEach(function (c) { seen[digits(c.phone)] = 1; if (full(c)) names[full(c).toLowerCase()] = 1; });
+    return (rows || []).filter(function (c) {
+      var ok = c && c.id && /^\+[1-9]\d{9,12}$/.test(c.phone || "") && !canadian(c.phone), d = ok && digits(c.phone);
+      if (!ok || seen[d]) return false; seen[d] = 1; return true;
+    }).map(function (c) { return Object.assign({}, c, { abroad: true, also: !!names[full(c).toLowerCase()] }); })
+      .sort(function (a, b) { return (full(a) ? 0 : 1) - (full(b) ? 0 : 1) || full(a).toLowerCase().localeCompare(full(b).toLowerCase()); });
   }
   /* The name to greet with: the first word, without emoji. Blank when it is not a name ("365 Mortgages"). */
   function greet(c) {
@@ -122,5 +133,5 @@ window.WISH = (function () {
     doc.style[id] = Object.assign({}, now, { past: (s.past || []).concat([now]).slice(-10) });
   }
   function minutes(n) { return n * EACH < 60 ? 0 : Math.round(n * EACH / 60); }
-  return { LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log, blocked: blocked, block: block, allow: allow, offWa: offWa, found: found, retry: retry };
+  return { LANGS: LANGS, LABEL: LABEL, MESSAGES: MESSAGES, MAX_RUN: MAX_RUN, tidy: tidy, digits: digits, canadian: canadian, full: full, people: people, abroad: abroad, greet: greet, word: word, render: render, message: message, status: status, item: item, minutes: minutes, unlogged: unlogged, log: log, blocked: blocked, block: block, allow: allow, offWa: offWa, found: found, retry: retry };
 })();

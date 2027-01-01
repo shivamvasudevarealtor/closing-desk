@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   var Store = window.CDStore, W = window.WISH, CRM = window.CRM, app = document.getElementById("app");
-  var S = { status: "load", people: [], by: {}, doc: {}, mac: null, sent: {}, shared: {}, ask: null, view: "choose", forced: null, hist: [], again: "", confirm: false, limit: null, err: "", q: "", busy: false };
+  var S = { status: "load", all: [], list: "ca", people: [], by: {}, doc: {}, mac: null, sent: {}, shared: {}, ask: null, view: "choose", forced: null, hist: [], again: "", confirm: false, limit: null, err: "", q: "", busy: false };
   var ops = [], saving = false, saveT = 0, saveErr = false, trT = 0, trBusy = "", trFail = "", card = null;
   var FRESH = 90000;                      // the Mac checks in every 20 seconds
 
@@ -94,6 +94,19 @@
     } }, [h("p", { class: "ws-fine", text: "Link this device once, so only your own devices can make your Mac send. On your Mac, open the WhatsApp sender page and press Show my phone code." }), inp, h("button", { class: "ws-btn go", type: "submit", text: "Link this device" })]);
   }
 
+  /* ---------- two lists: Canada (from Clients) and other countries. Each has its own people to choose, its own send list and its own Send ---------- */
+  function useList(l) {
+    S.list = l; S.people = S.doc.test ? S.all : S.all.filter(function (c) { return !!c.abroad === (l === "abroad"); });
+    S.hist = Object.keys(S.doc.picks).filter(function (i) { return S.people.indexOf(S.by[i]) >= 0; }).sort(function (a, b) { return S.doc.picks[a].at - S.doc.picks[b].at; });
+  }
+  function lists() {
+    if (S.doc.test || !S.all.some(function (c) { return c.abroad; })) return null;
+    return h("div", { class: "ws-glass ws-seg two", role: "group", "aria-label": "Which list" }, [["ca", "Canada"], ["abroad", "Other countries"]].map(function (x) {
+      return h("button", { type: "button", "aria-pressed": String(S.list === x[0]), disabled: S.busy, onclick: function () { if (S.list === x[0]) return; useList(x[0]); S.forced = null; S.again = ""; S.q = ""; S.limit = null; S.confirm = false; S.err = ""; draw(); } },
+        [x[1], h("em", { class: "tn", text: n(S.all.filter(function (c) { return !!c.abroad === (x[0] === "abroad"); }).length) })]);
+    }));
+  }
+
   /* ---------- counts ---------- */
   function group() {
     var g = { "": [], skip: [], wait: [], hold: [], sent: [], notsent: [], unsure: [], never: [], nowa: [] };
@@ -110,9 +123,9 @@
     els.mac = h("span", { class: "ws-glass ws-mac", role: "status" });
     els.count = h("p", { class: "ws-key tn" }); els.bar = h("div", { class: "ws-meter", "aria-hidden": "true" });
     els.seg = h("div", { class: "ws-glass ws-seg", role: "group", "aria-label": "Wishes" });
-    els.test = h("div"); els.view = h("div");
+    els.lists = h("div"); els.test = h("div"); els.view = h("div");
     [h("div", { class: "ws-bar" }, [h("a", { href: "home.html", text: "‹ Home" }), els.mac]),
-      h("header", { class: "ws-head" }, [h("h1", {}, ["New Year ", h("b", { text: "wishes" })]), els.bar, els.count]), els.test, els.seg, els.view].forEach(function (x) { app.appendChild(x); });
+      h("header", { class: "ws-head" }, [h("h1", {}, ["New Year ", h("b", { text: "wishes" })]), els.bar, els.count]), els.lists, els.test, els.seg, els.view].forEach(function (x) { app.appendChild(x); });
   }
   function meter() {
     if (!els.mac) return;
@@ -125,13 +138,14 @@
     els.count.textContent = "";
     [[g[""].length, "to choose"], [w, "on the list"], [g.sent.length, "sent"], [g.skip.length, "skipped"]].concat(no ? [[no, "not sent"]] : []).forEach(function (x) { els.count.appendChild(h("span", {}, [h("b", { text: n(x[0]) }), " " + x[1]])); });
     if (saveErr) els.count.appendChild(h("span", { class: "ws-note", text: "Not saved yet. Trying again." }));
+    els.lists.textContent = ""; var ls = lists(); if (ls) els.lists.appendChild(ls);
     els.seg.textContent = "";
     [["choose", "Choose"], ["send", "Send", w], ["words", "Messages"]].forEach(function (x) {
       els.seg.appendChild(h("button", { type: "button", "aria-pressed": String(S.view === x[0]), onclick: function () { S.view = x[0]; S.confirm = false; S.err = ""; draw(); } }, [x[1], x[2] ? h("em", { class: "tn", text: n(x[2]) }) : null]));
     });
     els.test.textContent = "";
     var t = testers();
-    if (t.length) els.test.appendChild(h("div", { class: "ws-glass ws-test" }, [h("span", { text: "Test mode: only " + t.map(function (i) { return name(S.by[i]); }).join(" and ") }), h("button", { class: "ws-btn sm", type: "button", text: "End test mode", onclick: function () { change(function (d) { d.test = null; delete d.guests; Object.keys(d.picks).forEach(function (i) { if (d.picks[i].test) delete d.picks[i]; }); }, true); S.people = S.people.filter(function (c) { if (c.guest) delete S.by[c.id]; return !c.guest; }); S.forced = null; draw(); } })]));
+    if (t.length) els.test.appendChild(h("div", { class: "ws-glass ws-test" }, [h("span", { text: "Test mode: only " + t.map(function (i) { return name(S.by[i]); }).join(" and ") }), h("button", { class: "ws-btn sm", type: "button", text: "End test mode", onclick: function () { change(function (d) { d.test = null; delete d.guests; Object.keys(d.picks).forEach(function (i) { if (d.picks[i].test) delete d.picks[i]; }); }, true); S.all = S.all.filter(function (c) { if (c.guest) delete S.by[c.id]; return !c.guest; }); useList(S.list); S.forced = null; draw(); } })]));
   }
   function draw() { meter(); view(); }
   function view() {
@@ -167,7 +181,7 @@
   function chooseView() {
     var c = current(), box = h("div", { class: "ws-send", style: "grid-template-columns:minmax(0,1fr)" }), done = lastDone();
     if (done) box.appendChild(done);
-    if (!c) box.appendChild(h("section", { class: "ws-glass ws-card" }, [h("h2", { class: "ws-big", style: "font-size:34px", text: S.people.length ? "Everyone is chosen" : "No Canadian numbers found" }), S.people.length ? h("button", { class: "ws-btn go", type: "button", text: "Review and send", onclick: function () { S.view = "send"; draw(); } }) : null]));
+    if (!c) box.appendChild(h("section", { class: "ws-glass ws-card" }, [h("h2", { class: "ws-big", style: "font-size:34px", text: S.people.length ? "Everyone is chosen" : "No one on this list" }), S.people.length ? h("button", { class: "ws-btn go", type: "button", text: "Review and send", onclick: function () { S.view = "send"; draw(); } }) : null]));
     else box.appendChild(W.blocked(S.doc, c) ? blockedCard(c) : personCard(c));
     if (!S.doc.test) { box.appendChild(finder()); var gone = neverList(); if (gone) box.appendChild(gone); }
     return box;
@@ -190,12 +204,14 @@
   }
   function who(c) {
     var sub = [c.city || c.province, c.rel === "Lead" ? "Lead" : "", CRM.fphone(c.phone)].filter(Boolean).join(" · ");
-    return h("div", { class: "ws-who" }, [h("span", { class: "ws-av", "aria-hidden": "true", text: W.full(c) ? CRM.initials({ first: W.greet(c) || c.first, last: (c.last || "").replace(/[^\p{L}]/gu, "") }) : "#" }), h("div", {}, [h("h2", { text: name(c) }), h("p", { text: sub })])]);
+    return h("div", { class: "ws-who" }, [h("span", { class: "ws-av", "aria-hidden": "true", text: W.full(c) ? CRM.initials({ first: W.greet(c) || c.first, last: (c.last || "").replace(/[^\p{L}]/gu, "") }) : "#" }), h("div", {}, [h("h2", { text: name(c) }), h("p", { text: sub }),
+      c.guess ? h("p", { class: "ws-note", text: "Saved without a country code. +91 (India) is a guess." }) : null,
+      c.also ? h("p", { class: "ws-note", text: "Someone with this name is also on your Canada list." }) : null])]);
   }
   /* Someone skipped permanently, opened from the search or the list. */
   function blockedCard(c) {
     return h("section", { class: "ws-glass ws-card" }, [who(c),
-      h("p", { class: "ws-fine", text: "Skipped permanently. This person is not asked about and gets no WhatsApp messages from here, now or later. They are still in Clients." }),
+      h("p", { class: "ws-fine", text: "Skipped permanently. This person is not asked about and gets no WhatsApp messages from here, now or later." + (c.abroad ? "" : " They are still in Clients.") }),
       h("div", { class: "ws-row" }, [h("button", { class: "ws-btn go", type: "button", text: "Allow messages again", onclick: function () { change(function (d) { W.allow(d, c); }, true); S.forced = c.id; draw(); } }),
         h("button", { class: "ws-btn", type: "button", text: "Next person", onclick: function () { S.forced = null; draw(); } })])]);
   }
@@ -377,7 +393,7 @@
       h("ul", { class: "ws-list" }, g.unsure.map(function (c) { return line(c, "May have been sent. Check in WhatsApp.", "Open"); }).concat(miss.map(function (c) { return againLine(c, "The chat did not open. " + CRM.fphone(c.phone)); }))),
       miss.length > 1 ? h("button", { class: "ws-btn sm", type: "button", text: "Put all " + n(miss.length) + " back on the list", onclick: function () { again(miss.map(function (c) { return c.id; })); } }) : null]));
     if (off.length) side.appendChild(h("details", { class: "ws-glass ws-card ws-never", open: S.offOpen !== false, ontoggle: function (e) { S.offOpen = e.target.open; } }, [h("summary", {}, ["Not on WhatsApp ", h("span", { class: "tn", text: n(off.length) })]),
-      h("p", { class: "ws-fine", text: "Left out of later sends too. They are still in Clients, so you can call, text or email them." }),
+      h("p", { class: "ws-fine", text: "Left out of later sends too." + (S.list === "abroad" ? "" : " They are still in Clients, so you can call, text or email them.") }),
       h("ul", { class: "ws-list" }, off.map(function (c) { return againLine(c, CRM.fphone(c.phone)); }))]));
     var up = g.wait.concat(g.hold);
     if (up.length) side.appendChild(h("section", { class: "ws-glass ws-card" }, [h("div", { class: "ws-h" }, [h("h3", { text: "Up next" }), h("span", { class: "tn", text: n(up.length) })]), h("ul", { class: "ws-list" }, up.slice(0, 100).map(function (c) {
@@ -424,13 +440,12 @@
   /* ---------- start ---------- */
   function load() {
     S.status = "load"; draw();
-    Promise.all([Store.loadAll(), Store.getOsDoc("wishes"), Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent"), Store.getOsDoc("wishes-ask"), Store.getOsDoc("wishes-words")]).then(function (r) {
-      S.people = W.people(r[0].contacts); S.by = {}; S.people.forEach(function (c) { S.by[c.id] = c; });
+    Promise.all([Store.loadAll(), Store.getOsDoc("wishes"), Store.getOsDoc("wishes-mac"), Store.getOsDoc("wishes-sent"), Store.getOsDoc("wishes-ask"), Store.getOsDoc("wishes-words"), Store.getOsDoc("wishes-abroad")]).then(function (r) {
+      S.all = W.people(r[0].contacts); S.all = S.all.concat(W.abroad(r[6] && r[6].people, r[0].contacts)); S.by = {}; S.all.forEach(function (c) { S.by[c.id] = c; });
       S.shared = (r[5] && r[5].words) || {}; take(r[1]); S.mac = r[2]; S.sent = r[3] || {}; S.ask = r[4]; rev = S.mac && S.mac.rev; S.status = "ok";
       /* Test-only people (not in the CRM) live in the wishes row and go away when test mode ends. */
-      if (S.doc.test) (S.doc.guests || []).forEach(function (g) { if (!S.by[g.id] && W.canadian(g.phone)) { g.guest = true; S.people.push(g); S.by[g.id] = g; } });
-      S.hist = Object.keys(S.doc.picks).sort(function (a, b) { return S.doc.picks[a].at - S.doc.picks[b].at; });
-      remember();
+      if (S.doc.test) (S.doc.guests || []).forEach(function (g) { if (!S.by[g.id] && W.canadian(g.phone)) { g.guest = true; S.all.push(g); S.by[g.id] = g; } });
+      useList(S.list); remember();
       if (running()) S.view = "send";
       draw(); setTimeout(poll, 3000);
       Store.subscribeOsDoc("wishes", function (d) { if (saving) return; take(d); meter(); if (S.view === "send") view(); });

@@ -406,7 +406,7 @@
       if (r[1].ok) S.main = r[1].d || null;
       if (r[2] && r[2].ok && r[2].d && r[2].d.v === 1) { S.bld = r[2].d; try { localStorage.setItem("cd.bld.sum", JSON.stringify(r[2].d)); } catch (e) {} }
       S.live = true; S.status = "ok"; S.saved = false; S.at = Date.now(); S.loadedAt = Date.now();
-      derive(); derivePlan(); saveCache(); spin(false); renderAll(); wishCount();
+      derive(); derivePlan(); saveCache(); spin(false); renderAll(); if (els.wish) wishCount();
     }, function () { S.status = "err"; spin(false); renderAll(); });
   }
 
@@ -428,7 +428,7 @@
       h("button", { class: "hm-btn pri", type: "button", "data-fl-new": "" }, [ico("plus"), "Add task"]),
       h("button", { class: "hm-btn", type: "button", "data-newlead": "1" }, [ico("plus"), "Add lead"])]);
     make("alert", "div", { class: "hm-alert" });
-    els.wish = h("a", { class: "hm-wish", href: "wishes.html" }, [
+    els.wish = ((window.CD_CONFIG || {}).features || {}).wishesButton !== true ? null : h("a", { class: "hm-wish", href: "wishes.html" }, [
       h("span", { class: "hm-wi", "aria-hidden": "true", html: '<svg viewBox="0 0 24 24"><path d="M4 20l1.3-4A8.2 8.2 0 1 1 8.2 18.8z"/><path d="M8.5 10.5h7M8.5 13.5h4.5"/></svg>' }),
       h("span", { class: "hm-wt" }, [h("b", { text: "New Year wishes" }), h("span", { id: "hmWishSub", text: "English, Punjabi or Hindi, on WhatsApp" })]),
       h("span", { class: "hm-wgo", text: "Open" })]);
@@ -445,7 +445,7 @@
     /* One column (phone, small tablet): Coming up opens the list, above the pillars. Two columns: it sits beside them, under the people. */
     var wide = window.matchMedia("(min-width: 1180px)"), placeNext = function () { if (wide.matches) people.appendChild(els.next); else els.grid.insertBefore(els.next, mid); };
     placeNext(); if (wide.addEventListener) wide.addEventListener("change", placeNext); else wide.addListener(placeNext);
-    [els.top, els.hero, els.acts, els.alert, els.wish, els.glance, els.grid].forEach(function (e) { app.appendChild(e); });
+    [els.top, els.hero, els.acts, els.alert, els.wish, els.glance, els.grid].filter(Boolean).forEach(function (e) { app.appendChild(e); });
 
     make("sheet", "div", { class: "hm-sheet", role: "dialog", "aria-modal": "true", "aria-labelledby": "hmSheetName", tabindex: "-1" });
     els.sheetBody = h("div", { class: "hm-sheetbody" });

@@ -14,6 +14,9 @@ window.CD_CONFIG = {
     builderParse: false,
     /* wishTranslate: Wishes translates added words with Claude (supabase function translate-wish, same Anthropic key).
        Off = common words are built in, and other words wait for the Mac sender or are typed in. */
-    wishTranslate: false
+    wishTranslate: false,
+    /* wishesButton: the New Year wishes button on Home. Off between occasions. The page (wishes.html), the Mac sender and every
+       saved choice stay as they are, ready for builder deals (PLN-021) or the next festival. Change to true to show it. */
+    wishesButton: false
   }
 };

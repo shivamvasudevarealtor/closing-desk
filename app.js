@@ -26,7 +26,7 @@
   var TABS = ["today", "pipeline", "lists", "email", "more"];
   var TITLES = { today: "Clients", pipeline: "Pipeline", lists: "Clients", email: "Email", more: "Settings" };
 
-  var APP_VERSION = "2.22.0";
+  var APP_VERSION = "2.22.1";
   var DEFAULT_SETTINGS = { listingsGoal: 6, buyersGoal: 18, dailyCap: 15, goalYear: 2027, deals: [], spend: [] };
   var Store = window.CDStore;
   var S = {
@@ -198,6 +198,9 @@
      The bell shows how many releases are newer than the last one opened on this device. */
   var NEWS_BASELINE = "1.1.1";
   var RELEASES = [
+    { v: "2.22.1", date: "2027-01-01", title: "New Year button off Home", items: [
+      "The New Year wishes button is gone from Home. The WhatsApp sending behind it is kept for builder deals."
+    ] },
     { v: "2.22.0", date: "2027-01-01", title: "Archived contacts", items: [
       "More has an Archived contacts section: people taken out of your contact list but not deleted.",
       "Search by name or number, filter by reason, and press Restore to bring someone back with their notes and history."
